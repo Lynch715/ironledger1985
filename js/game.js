@@ -205,9 +205,17 @@ const Game = (() => {
   function paxFareIdx(y, vavg){ if (y <= 1995 || vavg >= 160) return cpi(y); return cpi(1995) * (1 + 0.02 * (Math.min(2020, y) - 1995)); }
   function wIdx(y){ return 1 + 0.03 * (Math.max(1985, Math.min(2020, y)) - 1985); }
   function rate(y){ let r = 0.079; Object.keys(RATES).map(Number).sort((a,b)=>a-b).forEach(k => { if (y >= k) r = RATES[k]; }); return r; }
-  function popOf(c, y){ return c.pop0 * Math.pow(1 + c.g, y - 1985) * (1 + ((S && S.boost && S.boost[c.i]) || 0)); }
+  const CITY_GROWTH_SLOWDOWN = 2005;
+  const CITY_GROWTH_DECAY = Math.LN2 / 10;
+  function cityGrowthYears(y){
+    if (y <= CITY_GROWTH_SLOWDOWN) return y - 1985;
+    // 对数增长率每 10 年减半，累计后换算成等效增长年数。
+    const yearsAfter = y - CITY_GROWTH_SLOWDOWN;
+    return CITY_GROWTH_SLOWDOWN - 1985 - Math.expm1(-yearsAfter * CITY_GROWTH_DECAY) / CITY_GROWTH_DECAY;
+  }
+  function popOf(c, y){ return c.pop0 * Math.pow(1 + c.g, cityGrowthYears(y)) * (1 + ((S && S.boost && S.boost[c.i]) || 0)); }
   function freightOf(c, y){ const base = c.F0 || (2 + c.pop0/80); return base * fgrow(c, y); }
-  function fgrow(c, y){ return Math.pow(1 + c.g, (y - 1985) * 0.6) * (1 + ((S && S.boost && S.boost[c.i]) || 0)); }
+  function fgrow(c, y){ return Math.pow(1 + c.g, cityGrowthYears(y) * 0.6) * (1 + ((S && S.boost && S.boost[c.i]) || 0)); }
   // 城市各货种的发送(S)与到达(D)指数
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   function cargoSD(c, y){

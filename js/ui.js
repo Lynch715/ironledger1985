@@ -41,6 +41,10 @@
     buyRoute:null, sig:'', confirm:null, modalOpen:false, floaters:new Map(), lastEvt:0, newsTop:null };
   const GAME_INFO = { creator:'大老师', wechat:'lynchrrr', purchaseUrl:'' };
   const GAME_UPDATES = [
+    { date:'2026-11-29', title:'后期城市成长', items:[
+      '2005 年起，自然人口和基础货运增速逐步放缓。旧存档按新规则计算当前人口、客货需求和地价，历史报表保留原值。',
+      '点亮城市的圆点与光晕缩小，密集城区的轨道和列车更清楚。'
+    ] },
     { date:'2026-11-28', title:'车队与编组', items:[
       '车队支持多选、批量大修和出售，出售时可将车厢保留入库。',
       '购车时可为整批列车设置同一编组。编组数量支持直接输入。',
