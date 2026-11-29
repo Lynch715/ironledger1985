@@ -173,19 +173,19 @@
     ctx.drawImage(lv.cv, s0x, s0y, s1x - s0x, s1y - s0y, X0 + s0x/kx, Y0 + s0y/ky, (s1x - s0x)/kx, (s1y - s0y)/ky);
   }
   // —— 性能：静态图层缓存 ——
-  // 底层（地形、地名、走廊与轨道、线路高亮、流量/产业图层）和城市名标签层各画到一张离屏画布，
-  // 只有视角、轨道、图层开关、选中对象等变化时才重画；每帧只把它们贴上去，再画会动的城市光晕和列车。
+  // 底层（地形、城市光晕、地名、走廊与轨道、线路高亮、流量/产业图层）和城市名标签层各画到一张离屏画布，
+  // 视角、轨道、点亮城市、图层开关等变化时重画；每帧只贴缓存，再绘制城市标记和列车。
   const layerCv = { base:document.createElement('canvas'), label:document.createElement('canvas') };
   const layerSt = { base:{ key:'', ok:false, prev:'', t:0 }, label:{ key:'', ok:false, prev:'', t:0 } };
   let econSeen = null, econStamp = 0;
-  function baseKey(w, h){ const S = G.S;
+  function baseKey(w, h, litKey){ const S = G.S;
     if (G.econ !== econSeen){ econSeen = G.econ; econStamp++; }
     const trk = S.tracks.map(t => t.e + t.owner + t.status + t.v + (t.elec ? 1 : 0)).join(',');
     const selR = ui.selRoute && S.routes.find(r => r.id === ui.selRoute);
     return [w, h, DPR, view.s, view.ox, view.oy, JSON.stringify(ui.layers), ui.selEdge, selR ? selR.color + selR.stops.join('-') : '', ui.mode, ui.draft.join('-'),
-      trk, Object.keys(S.unlock || {}).length, S.lastYM, (ui.layers.flow || ui.layers.industry) ? econStamp : 0, P.font].join('|'); }
-  function labelKey(w, h){ const S = G.S;
-    return [w, h, DPR, view.s, view.ox, view.oy, ui.layers.labels ? 1 : 0, ui.selCity, ui.mode, ui.draft.join('-'), Object.keys(S.lit).join(','),
+      trk, litKey, Object.keys(S.unlock || {}).length, S.lastYM, (ui.layers.flow || ui.layers.industry) ? econStamp : 0, P.font].join('|'); }
+  function labelKey(w, h, litKey){ const S = G.S;
+    return [w, h, DPR, view.s, view.ox, view.oy, ui.layers.labels ? 1 : 0, ui.selCity, ui.mode, ui.draft.join('-'), litKey,
       Object.keys(S.stations).map(c => c + ':' + G.stationLv(+c)).join(','), S.lastYM, P.font].join('|'); }
   // 视角连续变化（拖动、缩放）时直接画到地图上；停下来的那一帧再写进缓存，之后每帧只贴图
   function cachedLayer(name, key, w, h, draw){
@@ -200,13 +200,24 @@
     st.key = key; st.ok = true; st.t = now;
     ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(lc, 0, 0); ctx.setTransform(DPR,0,0,DPR,0,0);
   }
-  // 城市光晕：同半径的径向渐变预先画成小图，每帧按呼吸亮度贴图（与逐帧建渐变的效果一致）
+  // 点亮光晕用固定的屏幕尺寸和低透明度，在线路下方绘制。
   const glowCache = {};
   function glowSprite(R){ const q = Math.max(1, Math.round(R*2)/2), key = q + '|' + DPR + P.glow; let g = glowCache[key]; if (g) return g;
     const sc = DPR, n = Math.ceil(q*2*sc) + 2, c = document.createElement('canvas'); c.width = c.height = n;
     const x = c.getContext('2d'), m = n/2, gr = x.createRadialGradient(m, m, 0, m, m, q*sc); gr.addColorStop(0, P.glow.replace('A', '1')); gr.addColorStop(1, P.glow.replace('A', '0'));
     x.fillStyle = gr; x.beginPath(); x.arc(m, m, q*sc, 0, Math.PI*2); x.fill(); return glowCache[key] = { c, r:n/2/sc }; }
   function drawGlow(x, y, R, a){ const g = glowSprite(R); ctx.globalAlpha = a; ctx.drawImage(g.c, x - g.r, y - g.r, g.r*2, g.r*2); ctx.globalAlpha = 1; }
+  function drawCityGlows(w, h){
+    const lit = G.S.lit, scale = markerScale();
+    for (const c of C){
+      if (!lit[c.i]) continue;
+      const town = c.tier > 1;
+      const r = (town ? 12 : 20) * scale;
+      const x = sx(c.lon), y = sy(c.lat);
+      if (x + r < 0 || y + r < 0 || x - r > w || y - r > h) continue;
+      drawGlow(x, y, r, town ? 0.22 : 0.30);
+    }
+  }
   function drawMap(now){
     const S = G.S; if (!S) return;
     const w = cv.width/DPR, h = cv.height/DPR;
@@ -216,10 +227,11 @@
     ctx.clearRect(0,0,w,h);
     // 六边形地形底图：先读浏览器里的缓存图，没有再现场生成
     if (!terr){ if (terrState === 'init') startTerrain(); if (!terr){ ctx.fillStyle = P.water; ctx.fillRect(0,0,w,h); return; } }
+    const litKey = Object.keys(S.lit).filter(i => S.lit[i]).join(',');
     tIdx = buildTrackIdx();
     try {
-    cachedLayer('base', baseKey(w, h), w, h, () => drawBase(w, h));
-    drawLive(now, w, h);
+      cachedLayer('base', baseKey(w, h, litKey), w, h, () => drawBase(w, h));
+      drawLive(now, w, h, litKey);
     } finally { tIdx = null; }
   }
   function drawBase(w, h){
@@ -227,6 +239,7 @@
     ctx.fillStyle = P.water; ctx.fillRect(0,0,w,h);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     drawTerrain(w, h);
+    drawCityGlows(w, h);
     // 地名（分层：按缩放显示，纸色描边）
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const SERIF = '"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif';
@@ -289,12 +302,11 @@
     if (ui.layers.flow) drawFlows();
     if (ui.layers.industry) drawIndustry();
   }
-  function drawLive(now, w, h){
+  function drawLive(now, w, h, litKey){
     const S = G.S;
     // 城市
-    const pulse = 0.5 + 0.5*Math.sin(now/600);
     const yNow = G.ym(S.day).y;
-    const key = labelKey(w, h);
+    const key = labelKey(w, h, litKey);
     const labels = cityLabelLayout(key, w, h, yNow);
     C.forEach(c => {
       const x = sx(c.lon), y = sy(c.lat);
@@ -302,7 +314,6 @@
       const r = markerRadius(c, yNow);
       if (c.tier > 1){ // 二三线城市：方形站标
         const lv = G.stationLv(c.i), lit = !!S.lit[c.i], st = S.stations[c.i];
-        if (lit) drawGlow(x, y, r*3.4, +(0.45+0.2*pulse).toFixed(2));
         ctx.beginPath(); ctx.rect(x-r, y-r, r*2, r*2);
         if (lv >= 1){ ctx.fillStyle = lit ? P.cityLit : P.city; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = lit ? P.cityLitLine : P.cityLine; ctx.stroke();
           for (let k = 0; k < lv; k++){ ctx.fillStyle = lit ? themeColor('red-800') : themeColor('paper-3'); ctx.fillRect(x - r + 1.2 + k*(r*2-2.4)/3, y + r - 2.2, (r*2-2.4)/3 - 0.8, 1.4); } }
@@ -311,7 +322,6 @@
         return;
       }
       const lit = !!S.lit[c.i];
-      if (lit) drawGlow(x, y, r*4.2, +(0.55+0.2*pulse).toFixed(2));
       ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
       ctx.fillStyle = lit ? P.cityLit : P.city; ctx.fill();
       ctx.lineWidth = lit ? 1.6 : 1.2; ctx.strokeStyle = lit ? P.cityLitLine : P.cityLine; ctx.stroke();
@@ -329,10 +339,11 @@
     // 浮动收入
     drawFloaters(now, w, h, labels);
   }
+  const markerScale = () => Math.min(1, Math.max(0.48, view.s/22));
   function markerRadius(c, year){
     const radius = c.tier > 1 ? (c.tier === 2 ? 3.4 : 2.7) + Math.min(1.5, view.s/40)
-      : 2.6 + Math.sqrt(G.popOf(c, year))/6.5;
-    return radius * Math.min(1, Math.max(0.48, view.s/22));
+      : Math.min(8, 2.6 + Math.sqrt(Math.max(0, G.popOf(c, year)))/6.5);
+    return radius * markerScale();
   }
   const labelDirections = [[1,0],[-1,0],[0,-1],[0,1],[1,-1],[-1,-1],[1,1],[-1,1]];
   const overlaps = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
