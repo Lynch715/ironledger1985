@@ -355,7 +355,7 @@ const Game = (() => {
       if (t.y > p.y || (t.y === p.y && t.m >= p.m)) {
         S.policies.push(p.id); p.apply(S); S.unlock[p.id] = true;
         if (p.id === 'P4') { const r = S.rivals.find(r => r.id==='R3'); if (r && !r.acquired) r.active = true; }
-        log((p.project ? '东亚主线 · ' : '政策 · ') + p.title, p.effects.join('；'), 'policy');
+        log((p.tag === '架空剧情' ? '架空剧情 · ' : '政策 · ') + p.title, p.effects.join('；'), 'policy');
         if (!silent || p.id === 'P1') pendingPopups.push({ type:'policy', p });
       }
     });
@@ -2619,9 +2619,30 @@ const Game = (() => {
       }
     }
   }
+  function refreshEastStoryNews(){
+    // 旧档的大事记也标注架空剧情。
+    const previousHeadlines = new Map([
+      ['政策 · 《半岛铁路对接试点安排》', 'X5'],
+      ['东亚主线 · 韩朝统一 · 鸭绿江联运', 'EA1'],
+      ['东亚主线 · 台海统一 · 海峡第一班', 'EA2'],
+      ['东亚主线 · 中日铁路合作 · 博多接车', 'EA3']
+    ].map(([title, id]) => [title, '架空剧情 · ' + policyById[id].title]));
+    for (const sp of EAST_PROJECTS){
+      const firstRun = sp.firstRun.join('—');
+      previousHeadlines.set('超级工程开工 · ' + sp.name, '架空剧情 · 工程开工 · ' + sp.name);
+      previousHeadlines.set('超级工程竣工 · ' + sp.name, '架空剧情 · 工程通车 · ' + sp.name);
+      previousHeadlines.set('跨境工程已暂停 · ' + sp.name, '联通工程已暂停 · ' + sp.name);
+      previousHeadlines.set('东亚首发 · ' + firstRun, '架空剧情 · 首发 · ' + firstRun);
+    }
+    for (const item of S.news){
+      const title = previousHeadlines.get(item?.title);
+      if (title) item.title = title;
+    }
+  }
   function fixUp(){
     ensureFrontier(); ensureEast(); ensureEastRegions(); ensureT2(); ensureT4(); ensureT5();
     repairSeikanHistory();
+    refreshEastStoryNews();
     for (const o of S.contracts){
       if (o.stationGraceStart === undefined && contractStationsNeeded(o).length) o.stationGraceStart = null;
     }
@@ -2943,14 +2964,14 @@ const Game = (() => {
     S.tracks.push(...tracks);
     S.supers[id] = { st:'build', start:S.day, cost:q.cost, paid:q.first, monthly:q.monthly, tr:tracks[0].id, late:0 };
     if (sp.story) S.supers[id].trs = tracks.map(t => t.id);
-    log('超级工程开工 · ' + sp.name, `${sp.name}（${q.km} km）正式开工，总投资约 ${fmtW(q.cost)}元，计划工期 ${Math.round(sp.months/12)} 年。首期资本金 ${fmtW(q.first)}元已到位，其余按月拨付。`, 'good');
+    log((sp.story ? '架空剧情 · 工程开工 · ' : '超级工程开工 · ') + sp.name, `${sp.name}（${q.km} km）正式开工，总投资约 ${fmtW(q.cost)}元，计划工期 ${Math.round(sp.months/12)} 年。首期资本金 ${fmtW(q.first)}元已到位，其余按月拨付。`, 'good');
     addRep(3, `${sp.name}开工`); return { ok:true }; }
   function superPaid(id){ const st = S.supers && S.supers[id]; return !!st && st.paid >= st.cost * 0.999; }
   function completeSuper(sp, st, tracks){
     for (const tr of tracks) tr.status = 'ok';
     st.st = 'done'; st.end = S.day;
     addRep(8, `${sp.name}建成通车`); S.prestige = (S.prestige || 0) + 1;
-    log('超级工程竣工 · ' + sp.name, `${[sp.a, ...(sp.via || []), sp.b].join('—')}正式通车。累计投资 ${fmtW(st.paid)}元。`, 'good');
+    log((sp.story ? '架空剧情 · 工程通车 · ' : '超级工程竣工 · ') + sp.name, `${[sp.a, ...(sp.via || []), sp.b].join('—')}正式通车。累计投资 ${fmtW(st.paid)}元。`, 'good');
     pendingPopups.push({ type:'superDone', id:sp.id });
   }
   function indexEastTracks(tracks){
@@ -3015,7 +3036,7 @@ const Game = (() => {
     if (!result.issue) return result.tracks;
     state.st = 'paused';
     state.issue = result.issue;
-    log('跨境工程已暂停 · ' + sp.name, result.issue, 'bad');
+    log('联通工程已暂停 · ' + sp.name, result.issue, 'bad');
     pendingPopups.unshift({ type:'eastProjectError', id:sp.id, msg:result.issue });
     return null;
   }
@@ -3042,7 +3063,7 @@ const Game = (() => {
       if (!sp.firstRun.every(city => stops.includes(cityIdx[city])) || !traverses(sp)) continue;
       if (sp.through && !traverses(EAST_PROJECTS.find(p => p.id === sp.through))) continue;
       S.eastFirst[sp.id] = { day:S.day, train:t.name };
-      log('东亚首发 · ' + sp.firstRun.join('—'), `「${t.name}」完成首趟贯通客运。`, 'good');
+      log('架空剧情 · 首发 · ' + sp.firstRun.join('—'), `「${t.name}」完成首趟贯通客运。`, 'good');
       pendingPopups.push({ type:'eastFirst', id:sp.id });
     }
   }

@@ -31,6 +31,8 @@
   })();
   const financialColor = value => financeColors[financialClass(value) || 'neutral'];
   const pct = x => (x*100).toFixed(0) + '%';
+  const regionLabel = region => region === '台湾' ? '中国台湾' : region;
+  const mapNote = '地图为铁路经营示意图。东亚铁路联通为架空剧情。';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const measureText = text => esc(text).replace(
     /[+−-]?\d[\d,]*(?:\.\d+)?[ \u00a0]*(?:万人次|亿元(?:\/年)?|万元(?:\/km)?|万吨(?:\/月)?|km\/h|km|kW|公里|小时|个月|年月|年|月|日|元|列|天|次|人|吨|座|[%％])/g,
@@ -42,9 +44,9 @@
   const GAME_INFO = { creator:'大老师', wechat:'lynchrrr', purchaseUrl:'' };
   const GAME_UPDATES = [
     { date:'2026-12-01', title:'东亚铁路主线', items:[
-      '原地图新增 75 座站点。点地图上的「东亚」，查看台湾、朝鲜半岛和日本的铁路。',
+      '原地图新增 75 座站点。点地图上的「东亚」，查看中国台湾、朝鲜半岛和日本的铁路。',
       '三段架空剧情依次开放半岛联络线、台海通道和日韩海峡通道。在「项目」页查看时间、投资和首发任务。',
-      '新增东北、北海道、北陆和九州新干线，以及四国、台湾和半岛区域线路。在「项目」的地区班次中可直接按适配编组购车。'
+      '新增东北、北海道、北陆和九州新干线，以及四国、台铁和朝鲜半岛的区域线路。在「项目」的地区班次中可直接按适配编组购车。'
     ] },
     { date:'2026-11-29', title:'后期城市成长', items:[
       '2005 年起，自然人口和基础货运增速逐步放缓。旧存档按新规则计算当前人口、客货需求和地价，历史报表保留原值。',
@@ -78,7 +80,19 @@
   const ownerColor = o => o==='P' ? P.own : o==='S' ? P.state : (RIVAL[o]?.color || P.state);
   const trackUse = t => (G.isHighSpeed(t.v) ? '高速客运专线' : G.passengerOnly(t) ? '客运专线' : '客货共用线') + (G.trackGauge(t) === 1067 ? ' · 1067 mm' : '');
   const stockLock = m => !G.regionOpen(m.eastPermit) ? G.policyById[m.eastPermit] : null;
-  const edgeCountry = e => e.xb ? G.countryOf(e.a) || G.countryOf(e.b) : G.countryOf(e.a);
+  const cityLocation = c => {
+    if (c.name === '吉尔吉特') return '吉尔吉特—巴尔蒂斯坦地区';
+    const country = G.countryOf(c.i);
+    return country === '半岛联邦' ? '朝鲜半岛' : country || regionLabel(c.region);
+  };
+  const edgeLocation = e => cityLocation(C[e.xb && !C[e.a].abroad ? e.b : e.a]);
+  function trackOwnerName(owner, e){
+    if (owner !== 'S') return ownerName(owner);
+    if (C[e.a].region === '台湾' && C[e.b].region === '台湾') return '台湾既有铁路';
+    if (e.xb) return '既有铁路（跨境联运）';
+    if (e.abroad) return `${edgeLocation(e)} · 既有铁路`;
+    return ownerName(owner);
+  }
   const visibleEdge = (e, tracks) => tracks.length || (!e.legacyEast && (e.east || !e.sup));
   const hasBothTrackUses = ts => ts.some(t => G.isHighSpeed(t.v)) && ts.some(t => !G.isHighSpeed(t.v));
   const mapTrackRank = t => (t.status === 'ok' ? 4 : 0) + (t.owner === 'P' ? 2 : 0) + (G.isHighSpeed(t.v) ? 1 : 0);
@@ -831,7 +845,7 @@
   }
   function renderTools(){
     const L = ui.layers;
-    const it = [['state','国铁线路','国铁'],['rivals','同业线路','同业'],['cand','规划走廊','走廊'],['trains','列车','列车'],['labels','城市名','地名'],['flow','客货流量','流量'],['industry','城市产业','产业']];
+    const it = [['state','既有铁路','既有线'],['rivals','同业线路','同业'],['cand','规划走廊','走廊'],['trains','列车','列车'],['labels','城市名','地名'],['flow','客货流量','流量'],['industry','城市产业','产业']];
     const tools = $('#maptools');
     const scroll = tools.scrollLeft;
     const focused = tools.contains(document.activeElement) ? document.activeElement.dataset.layer : null;
@@ -852,8 +866,8 @@
       + (L.industry ? CARGO_IDS.filter(g => g !== 'general').map(g => `<div><i class="paint-custom marker-height marker-width round-marker" style="--item-color:${CARGO[g].color}"></i>产${CARGO[g].name}</div>`).join('') : '');
     $('#legend').innerHTML = extraLeg + `
       <div><i class="paint-own thick-line"></i>自有线路</div>
-      <div><i class="paint-state"></i>国铁（非电化）</div>
-      <div><i class="paint-electric"></i>国铁（电气化）</div>
+      <div><i class="paint-state"></i>既有铁路（非电化）</div>
+      <div><i class="paint-electric"></i>既有铁路（电气化）</div>
       <div><i class="paint-hsr thick-line line-inset"></i>高速铁路</div>
       ${RIVALS.map(r => `<div><i class="paint-custom" style="--item-color:${r.color}"></i>${r.name}</div>`).join('')}
       <div><i class="paint-building"></i>在建</div>
@@ -892,21 +906,23 @@
     const box = $('#inspector'); const S = G.S; const y = G.ym(S.day).y;
     if (ui.selCity !== null && ui.selCity !== undefined){
       const c = C[ui.selCity]; const pop = G.popOf(c, y);
+      const location = cityLocation(c);
+      const tag = c.tag === '首都' && location === '朝鲜半岛' ? '枢纽' : c.tag;
       const conns = G.adj[c.i].map(e => { const o = e.a===c.i ? e.b : e.a; const ts = edgeTracks(e); return { o, e, ts }; }).filter(({e,ts}) => !e.legacyEast || ts.length);
       const dem = C.filter(o => o.i !== c.i).map(o => { const d = Math.round(hav(c, o)*1.2); return { o, d, D: G.paxDemand(c.i, o.i, d, y, 70) }; }).sort((a,b) => b.D - a.D).slice(0,5);
       const routes = S.routes.filter(r => r.stops.includes(c.i));
       box.innerHTML = `<button class="x" data-close aria-label="关闭详情">${icon('close')}</button>
-        <h2>${c.name} ${S.lit[c.i] ? '<span class="tag gold">已点亮</span>' : '<span class="tag">未点亮</span>'} ${c.tag ? `<span class="tag blue">${c.tag}</span>`:''}</h2>
+        <h2>${c.name} ${S.lit[c.i] ? '<span class="tag gold">已点亮</span>' : '<span class="tag">未点亮</span>'} ${tag ? `<span class="tag blue">${tag}</span>`:''}</h2>
         <div class="grid3">
           <div class="stat"><label>市区人口</label><b>${pop.toFixed(0)}</b><small>&nbsp;万</small></div>
           <div class="stat"><label>货运指数</label><b>${G.freightOf(c, y).toFixed(1)}</b></div>
-          <div class="stat"><label>${c.abroad ? '国家' : '地区'}</label><b class="type-body">${G.countryOf(c.i) || c.region}</b></div>
+          <div class="stat"><label>所在地区</label><b class="type-body">${location}</b></div>
         </div>
         ${cityEconBox(c, y)}
         ${cityEstateBox(c, y)}
-        ${c.tier > 1 ? stationBox(c) : `<div class="dim type-cap space-top-8">大城市可直接使用国铁车站，无需自建。</div>` + depotBox(c)}
+        ${c.tier > 1 ? stationBox(c) : `<div class="dim type-cap space-top-8">大城市可直接使用既有车站，无需自建。</div>` + depotBox(c)}
         <h3>相邻走廊 <span class="dim regular">（点击查看或修建）</span></h3>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t">${conns.map(x => `<tr class="clickable" data-act="selEdge" data-e="${x.e.i}" title="查看该走廊"><td>→ ${C[x.o].name}</td><td class="num r">${x.e.dist} km</td><td>${G.edgeLock(x.e) ? '<span class="dim">未开放</span>' : x.ts.length ? x.ts.map(t => `<span class="swatch paint-custom" style="--item-color:${ownerColor(t.owner)}" title="${ownerName(t.owner)}"></span>`).join('') + `<span class="dim">${Math.max(...x.ts.map(t=>t.v))} km/h</span>` : '<span class="dim">未建</span>'}</td></tr>`).join('')}</table></div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t">${conns.map(x => `<tr class="clickable" data-act="selEdge" data-e="${x.e.i}" title="查看该走廊"><td>→ ${C[x.o].name}</td><td class="num r">${x.e.dist} km</td><td>${G.edgeLock(x.e) ? '<span class="dim">未开放</span>' : x.ts.length ? x.ts.map(t => `<span class="swatch paint-custom" style="--item-color:${ownerColor(t.owner)}" title="${trackOwnerName(t.owner,x.e)}"></span>`).join('') + `<span class="dim">${Math.max(...x.ts.map(t=>t.v))} km/h</span>` : '<span class="dim">未建</span>'}</td></tr>`).join('')}</table></div>
         <h3>客流潜力最高的目的地（月客流，全方式）</h3>
         <div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t">${dem.map(x => `<tr><td>${x.o.name}</td><td class="num r">${x.d} km</td><td class="num r">${(x.D/1e4).toFixed(1)} 万人次</td></tr>`).join('')}</table></div>
         ${routes.length ? `<h3>途经本站的线路</h3>${routes.map(r => `<div class="row"><span class="swatch paint-custom" style="--item-color:${routeColor(r)}"></span><span class="clip-name" title="${esc(r.name)}">${esc(r.name)}</span></div>`).join('')}` : ''}
@@ -918,10 +934,10 @@
       box.innerHTML = `<button class="x" data-close aria-label="关闭详情">${icon('close')}</button>
         <h2>${C[e.a].name} — ${C[e.b].name}</h2>
         <div class="muted">${e.dist} km · 地形系数 ${e.terrain}${(()=>{ const h = HexMap.edgeTerrain(C[e.a], C[e.b]); return ` · 沿线地形 ×${h.factor}（最难路段：${h.worst}）`; })()}${e.plateau ? ` · <span class="gold">${e.plateau === 1 ? '一级' : '二级'}高原线路</span>` : ''}${e.line ? ' · ' + e.line : ''}</div>
-        ${(e.xb || e.abroad) ? `<div class="muted">${e.xb ? '跨境' : '境外'} · ${edgeCountry(e)}</div>` : ''}
+        ${(e.xb || e.abroad) ? `<div class="muted">${e.xb ? '跨境' : '境外'} · ${edgeLocation(e)}</div>` : ''}
         ${G.edgeLock(e) ? `<div class="warning-text">${G.lockText(e)}</div>` : ''}
         <div class="table-scroll space-top-8" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>产权</th><th class="r">速度</th><th>电气化</th><th class="r">过轨费（客）</th></tr>
-        ${ts.map(t => `<tr><td><span class="swatch paint-custom" style="--item-color:${ownerColor(t.owner)}"></span>${t.owner === 'S' && e.abroad ? edgeCountry(e) + '国家铁路' : ownerName(t.owner)}${t.status==='build'?' <span class="tag">在建</span>':''}<div class="dim">${trackUse(t)}</div></td><td class="num r">${t.v}</td><td>${t.elec?'是':'否'}</td><td class="num r">${t.owner==='P'?'—':G.feeRate(t,'pax',y).toFixed(0)+' 元/列·公里'}</td></tr>`).join('') || `<tr><td colspan="4" class="dim">${e.east && e.sup ? '规划中的铁路工程' : '尚无线路'}</td></tr>`}
+        ${ts.map(t => `<tr><td><span class="swatch paint-custom" style="--item-color:${ownerColor(t.owner)}"></span>${trackOwnerName(t.owner,e)}${t.status==='build'?' <span class="tag">在建</span>':''}<div class="dim">${trackUse(t)}</div></td><td class="num r">${t.v}</td><td>${t.elec?'是':'否'}</td><td class="num r">${t.owner==='P'?'—':G.feeRate(t,'pax',y).toFixed(0)+' 元/列·公里'}</td></tr>`).join('') || `<tr><td colspan="4" class="dim">${e.east && e.sup ? '规划中的铁路工程' : '尚无线路'}</td></tr>`}
         </table></div><div class="sep"></div><div class="muted">修建或改造请在右侧「建设」页操作。</div>`;
       box.classList.add('show');
     } else box.classList.remove('show');
@@ -1049,7 +1065,7 @@
       </div>
       <h3>净资产走势</h3><canvas class="chart chart-short" id="miniChart"></canvas>
       <h3>点亮地图 · 地区进度</h3>
-      ${Object.entries(regions).map(([k,v]) => `<div class="region"><span>${k}</span><div class="bar"><i class="progress-fill" style="--fill:${v.lit/v.n*100}%"></i></div><span class="num r muted">${v.lit}/${v.n}</span></div>`).join('')}
+      ${Object.entries(regions).map(([k,v]) => `<div class="region"><span>${regionLabel(k)}</span><div class="bar"><i class="progress-fill" style="--fill:${v.lit/v.n*100}%"></i></div><span class="num r muted">${v.lit}/${v.n}</span></div>`).join('')}
       <h3>成就</h3>
       ${G.ACH.map(a => `<div class="ach ${S.achievements[a.id]?'on':''}"><span class="ic">${icon('medal', S.achievements[a.id] ? '已达成' : '未达成')}</span><div><b>${a.name}</b> <span class="muted">${a.desc}</span></div><span class="num dim push-end">${S.achievements[a.id]||''}</span></div>`).join('')}
       ${ui.toastDetails.length ? `<h3 id="toastDetails">提示消息</h3><div class="newslist">${ui.toastDetails.map(n =>
@@ -1113,10 +1129,10 @@
     } else {
       const e = E[ui.selEdge]; const ts = edgeTracks(e); const own = ts.filter(t => t.owner === 'P');
       html += `<h3>${C[e.a].name} — ${C[e.b].name} <span class="tag">${e.dist} km</span></h3>
-        <div class="muted space-bottom-8">地形系数 ${e.terrain}${e.west ? ' · 中西部' : ''}${e.plateau ? ` · <span class="warning-text">${e.plateau === 1 ? '一级高原 · 普通内燃/蒸汽机车功率 −15%' : '二级高原 · 高原型牵引，客运须全列供氧'}</span>` : ''}${G.borderHours(e) ? ` · <span class="dim">跨境${e.xb ? ' · ' + edgeCountry(e) : ''}</span>（口岸通关${e.gauge ? '并换轮' : ''}，单程多 ${G.borderHours(e)} 小时）` : e.abroad ? ` · <span class="dim">境外 · ${edgeCountry(e)}</span>` : ''}</div>
+        <div class="muted space-bottom-8">地形系数 ${e.terrain}${e.west ? ' · 中西部' : ''}${e.plateau ? ` · <span class="warning-text">${e.plateau === 1 ? '一级高原 · 普通内燃/蒸汽机车功率 −15%' : '二级高原 · 高原型牵引，客运须全列供氧'}</span>` : ''}${G.borderHours(e) ? ` · <span class="dim">跨境${e.xb ? ' · ' + edgeLocation(e) : ''}</span>（口岸通关${e.gauge ? '并换轮' : ''}，单程多 ${G.borderHours(e)} 小时）` : e.abroad ? ` · <span class="dim">境外 · ${edgeLocation(e)}</span>` : ''}</div>
         ${G.edgeLock(e) ? `<div class="hint"><span class="warning-text">${icon('warning', '未开放')} ${G.lockText(e)}。</span>政策出台前，这条走廊不能修建，也不能开行本公司列车。</div>` : (e.abroad || e.xb) ? `<div class="hint">境外与跨境线路不享受国内建设补贴${S.unlock.X4 ? '，可获丝路合作基金补贴 20%' : ''}；跨境旅客受签证限制，客流低于国内同等城市。</div>` : ''}
         <div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>产权方</th><th class="r">最高速度</th><th>电气化</th><th class="r">过轨费 客/货</th></tr>
-        ${ts.map(t => `<tr><td><span class="swatch paint-custom" style="--item-color:${ownerColor(t.owner)}"></span>${t.owner === 'S' && e.abroad ? edgeCountry(e) + '国家铁路' : t.owner === 'S' && e.xb ? '国家铁路（跨境联运）' : t.owner === 'S' && C[e.a].region === '台湾' ? '台湾既有铁路' : ownerName(t.owner)} ${t.status==='build'?`<span class="tag">在建 · ${Math.max(0,Math.ceil((t.done-S.day)/30))}个月</span>`:''}${t.upg?`<span class="tag blue">改造中</span>`:''}<div class="dim">${trackUse(t)}</div></td><td class="num r">${t.v} km/h</td><td>${t.elec ? icon('check', '已电气化') : '—'}</td><td class="num r">${G.feeRate(t,'pax',y).toFixed(0)} / ${G.passengerOnly(t) ? '—' : G.feeRate(t,'freight',y).toFixed(0)}</td></tr>`).join('') || `<tr><td colspan="4" class="dim">${e.east && e.sup ? '规划中的铁路工程' : '该走廊尚无线路'}</td></tr>`}
+        ${ts.map(t => `<tr><td><span class="swatch paint-custom" style="--item-color:${ownerColor(t.owner)}"></span>${trackOwnerName(t.owner,e)} ${t.status==='build'?`<span class="tag">在建 · ${Math.max(0,Math.ceil((t.done-S.day)/30))}个月</span>`:''}${t.upg?`<span class="tag blue">改造中</span>`:''}<div class="dim">${trackUse(t)}</div></td><td class="num r">${t.v} km/h</td><td>${t.elec ? icon('check', '已电气化') : '—'}</td><td class="num r">${G.feeRate(t,'pax',y).toFixed(0)} / ${G.passengerOnly(t) ? '—' : G.feeRate(t,'freight',y).toFixed(0)}</td></tr>`).join('') || `<tr><td colspan="4" class="dim">${e.east && e.sup ? '规划中的铁路工程' : '该走廊尚无线路'}</td></tr>`}
         </table></div><div class="dim type-cap space-top-4">过轨费单位：元/列·公里（按当年物价）</div>`;
       if (e.passengerOnly) html += '<div class="hint">该走廊仅办理客运。</div>';
       else if (ts.some(t => G.isHighSpeed(t.v))) html += '<div class="hint">货车走普速或快速线。两类线路可以并行建设，地图共用一条走廊线。</div>';
@@ -1195,7 +1211,7 @@
         <div class="row space-top-8"><button class="btn sm" data-act="od" data-id="${r.id}">${ui.odRoute===r.id?'收起起讫客货流表':'起讫客货流表'}</button></div>
         ${ui.odRoute===r.id ? odTable(r) : ''}
         ${plan && plan.ok ? `<h3>区段明细（${G.trainById[sample.model].name}）</h3><div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>区段</th><th>使用轨道</th><th class="r">限速</th><th class="r">能力利用</th><th class="r">单程过轨费</th></tr>
-          ${plan.legs.map(l => `<tr><td>${C[l.from].name}—${C[l.to].name}</td><td><span class="swatch paint-custom" style="--item-color:${ownerColor(l.owner)}"></span>${ownerName(l.owner)}</td><td class="num r">${Math.round(l.v)}</td><td class="num r">${utilTag(l.tr)}</td><td class="num r">${l.fee ? W(l.fee) : '<span class="pos">免</span>'}</td></tr>`).join('')}
+          ${plan.legs.map(l => `<tr><td>${C[l.from].name}—${C[l.to].name}</td><td><span class="swatch paint-custom" style="--item-color:${ownerColor(l.owner)}"></span>${trackOwnerName(l.owner,E[l.e])}</td><td class="num r">${Math.round(l.v)}</td><td class="num r">${utilTag(l.tr)}</td><td class="num r">${l.fee ? W(l.fee) : '<span class="pos">免</span>'}</td></tr>`).join('')}
           </table></div><div class="muted space-top-8">${plan.delay > 0.05 ? `拥堵晚点 +${plan.delay.toFixed(1)} 小时 · ` : ''}单程 <span class="measure">${plan.oneWay.toFixed(1)}&nbsp;小时</span> · 旅速 <span class="measure">${plan.vavg.toFixed(0)}&nbsp;km/h</span> · 每月 <span class="measure">${plan.trips.toFixed(1)}&nbsp;个单程</span></div>` : (plan ? `<div class="hint space-top-8"><span class="warning-text">${icon('warning')} ${esc(plan.why)}</span></div>` : '')}
         <div class="route-tools"><span class="muted">轨道选择</span><select data-act="routePref" data-id="${r.id}"><option value="fast" ${r.pref==='fast'?'selected':''}>自有优先 · 速度优先</option><option value="cheap" ${r.pref==='cheap'?'selected':''}>自有优先 · 费用优先</option></select>
           <button class="btn sm" data-act="buyFor" data-id="${r.id}">为此线路购车 →</button></div>`;
@@ -1959,7 +1975,7 @@
         <div class="stat"><label>全年营收</label><b>${W(r.rev)}</b></div><div class="stat"><label>净利润</label><b class="${financialClass(r.net)}">${W(r.net)}</b></div><div class="stat"><label>年末净资产</label><b class="gold">${W(r.worth)}</b></div>
         <div class="stat"><label>旅客发送</label><b>${(r.paxN/1e4).toFixed(0)}</b><small>&nbsp;万人次</small></div><div class="stat"><label>货物发送</label><b>${(r.tons/1e4).toFixed(0)}</b><small>&nbsp;万吨</small></div><div class="stat"><label>点亮城市</label><b>${r.lit}</b></div>
       </div>
-      <h3>市场份额（占全国铁路）</h3>
+      <h3>运量与全国铁路基准之比</h3>
       <dl class="kv"><dt>客运</dt><dd>${(r.paxShare*100).toFixed(2)}%</dd><dt>货运</dt><dd>${(r.tonShare*100).toFixed(2)}%</dd><dt>自有线路</dt><dd>${r.km.toLocaleString()} km</dd><dt>列车</dt><dd>${r.trains} 列</dd>${r.rep !== undefined ? `<dt>商誉</dt><dd>${Math.round(r.rep)}</dd>` : ''}${r.sat !== undefined ? `<dt>平均满意度</dt><dd>${Math.round(r.sat)}</dd>` : ''}${r.mcap ? `<dt>年末股价 / 市值</dt><dd>${r.price.toFixed(2)} 元 / ${W(r.mcap)}</dd><dt>派发红利</dt><dd><span class="measure">${W(r.div||0)}</span></dd>` : ''}</dl>
       <h3>营收构成</h3>
       <dl class="kv"><dt>客运</dt><dd><span class="measure">${W(r.pax)}</span></dd><dt>货运</dt><dd><span class="measure">${W(r.freight)}</span></dd><dt>过轨费收入</dt><dd><span class="measure">${W(r.feeIn)}</span></dd>${r.biz ? `<dt>车站商业</dt><dd><span class="measure">${W(r.biz)}</span></dd>` : ''}${r.overseas ? `<dt>海外项目</dt><dd><span class="measure">${W(r.overseas)}</span></dd>` : ''}${r.rent ? `<dt>地产租金</dt><dd><span class="measure">${W(r.rent)}</span></dd>` : ''}${r.subsidy ? `<dt>公益慢车补贴</dt><dd><span class="measure">${W(r.subsidy)}</span></dd>` : ''}${r.contract ? `<dt>合同奖罚</dt><dd class="${financialClass(r.contract)}"><span class="measure">${W(r.contract)}</span></dd>` : ''}<dt>经营支出</dt><dd class="${financialClass(-r.opex)}"><span class="measure">${NW(r.opex)}</span></dd><dt>资本支出</dt><dd class="dim"><span class="measure">${W(r.capex)}</span></dd></dl>
@@ -2156,7 +2172,7 @@
     document.getElementById('east-' + id)?.scrollIntoView({ block:'start' });
   }
   function focusEastProject(sp){ focusMap(C.filter(c => [sp.a, ...(sp.via || []), sp.b].includes(c.name))); }
-  const eastAreaNames = { EA1:'朝鲜半岛', EA2:'台湾', EA3:'日本' };
+  const eastAreaNames = { EA1:'朝鲜半岛', EA2:regionLabel('台湾'), EA3:'日本' };
   function eastServicesHTML(){
     const S = G.S, keys = Object.keys(eastAreaNames);
     const area = ui.eastArea || keys.filter(k => G.regionOpen(k)).at(-1) || keys[0];
@@ -2170,7 +2186,7 @@
         <div class="row actions-end wrap gap-8 space-top-8">${running ? `<span class="tag green">运营 ${running} 列</span>` : ''}<button class="btn sm ${q?.ok ? 'primary' : ''}" data-act="eastService" data-id="${s.id}" ${!G.regionOpen(area) ? 'disabled' : ''}>查看班次与配车</button></div></div>`;
     }).join('');
     return `<h3 id="east-services">地区班次</h3><div class="row wrap gap-8 space-bottom-8" role="group" aria-label="选择地区">${choices}</div>
-      <p class="muted type-sm">${G.regionOpen(area) ? '跨境工程施工期间也可开行。当地票价与既有线过轨费按联运协议结算。' : `${p.y} 年 ${p.m} 月剧情开放后可在${eastAreaNames[area]}开行这些班次。`}</p>${cards}`;
+      <p class="muted type-sm">${G.regionOpen(area) ? '联通工程施工期间也可开行。当地票价与既有线过轨费按联运协议结算。' : `${p.y} 年 ${p.m} 月剧情开放后可在${eastAreaNames[area]}开行这些班次。`}</p>${cards}`;
   }
   function eastServiceModal(serviceId){
     const q = G.eastServiceQuote(serviceId);
@@ -2224,7 +2240,7 @@
       <div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>#</th><th>公司</th><th class="r">自有线路</th><th class="r">资产估值</th></tr>
       ${rows.map((r,i) => `<tr class="${r.me?'company-own':''}"><td class="num">${i+1}</td><td><span class="swatch paint-custom" style="--item-color:${r.color}"></span><b class="clip-name" title="${esc(r.name)}">${esc(r.name)}</b>${r.home?` <span class="dim">总部 ${r.home}</span>`:''}</td><td class="num r">${r.km.toLocaleString()} km</td><td class="num r">${W(r.val)}</td></tr>`).join('')}
       </table></div>
-      <div class="dim type-cap space-top-4">国家铁路营业里程（本图）：${stateKm.toLocaleString()} km</div>
+      <div class="dim type-cap space-top-4">地图既有铁路营业里程 ${stateKm.toLocaleString()} km</div>
       ${rivalCompHTML()}
       <h3>兼并收购</h3>
       ${S.rivals.filter(r => r.active).map(r => { const q = G.acquireQuote(r.id); return `<div class="card"><div class="row sb"><span><span class="swatch paint-custom" style="--item-color:${RIVAL[r.id].color}"></span><b>${RIVAL[r.id].name}</b></span><span class="num">报价 ${W(q.price)}</span></div>
@@ -2737,10 +2753,10 @@
         <div class="row actions-end gap-8 space-top-8">${p.ended.length || p.obs.length ? '<button class="btn" data-m="toFleet">查看车队</button>' : ''}${p.nw.length ? '<button class="btn" data-m="toMarket">去购车</button>' : ''}<button class="btn primary" data-m="resume">继续经营</button></div>`); }
     else if (p.type === 'eastProjectError'){
       setSpeed(0);
-      modal(`<h1>跨境工程已暂停</h1><p>${esc(p.msg)}。</p><p>请读取最近一次正常存档。</p><div class="row actions-end wrap gap-8"><button class="btn" data-m="eastProject" data-id="${p.id}">查看工程</button><button class="btn primary" data-m="close">知道了</button></div>`);
+      modal(`<h1>联通工程已暂停</h1><p>${esc(p.msg)}。</p><p>请读取最近一次正常存档。</p><div class="row actions-end wrap gap-8"><button class="btn" data-m="eastProject" data-id="${p.id}">查看工程</button><button class="btn primary" data-m="close">知道了</button></div>`);
     }
-    else if (p.type === 'superDone'){ const q = G.superQuote(p.id), sp = q.sp; setSpeed(0); modal(`<div class="stamp">超级工程 · 全线贯通</div><h1>${sp.name} 建成通车</h1><p>${[sp.a, ...(sp.via || []), sp.b].join('—')}（${q.km} km，${sp.v} km/h）投入运营。公司商誉 +8。</p>${sp.story ? `<p>首发任务为${sp.firstRun.join('—')}直达客车，可在「项目」页规划。</p>` : ''}<div class="row wrap gap-8 actions-end">${sp.story ? `<button class="btn" data-m="eastProject" data-id="${sp.id}">查看首发任务</button>` : ''}<button class="btn primary" data-m="resume">继续经营</button></div>`); }
-    else if (p.type === 'eastFirst'){ const sp = G.EAST_PROJECTS.find(x => x.id === p.id); toast('东亚首发 · ' + sp.firstRun.join('—'), `「${G.S.eastFirst[p.id].train}」已完成首趟贯通客运。`, 'good'); showPolicyQueue(); }
+    else if (p.type === 'superDone'){ const q = G.superQuote(p.id), sp = q.sp; setSpeed(0); modal(`<div class="stamp">${sp.story ? '架空剧情' : '超级工程'} · 全线贯通</div><h1>${sp.name} 建成通车</h1><p>${[sp.a, ...(sp.via || []), sp.b].join('—')}（${q.km} km，${sp.v} km/h）投入运营。公司商誉 +8。</p>${sp.story ? `<p>首发任务为${sp.firstRun.join('—')}直达客车，可在「项目」页规划。</p>` : ''}<div class="row wrap gap-8 actions-end">${sp.story ? `<button class="btn" data-m="eastProject" data-id="${sp.id}">查看首发任务</button>` : ''}<button class="btn primary" data-m="resume">继续经营</button></div>`); }
+    else if (p.type === 'eastFirst'){ const sp = G.EAST_PROJECTS.find(x => x.id === p.id); toast('架空剧情 · 首发 · ' + sp.firstRun.join('—'), `「${G.S.eastFirst[p.id].train}」已完成首趟贯通客运。`, 'good'); showPolicyQueue(); }
     else if (p.type === 'ovWin'){ const o = G.OVERSEAS.find(x => x.id === p.id); setSpeed(0); modal(`<div class="stamp">海外中标</div><h1>${o.name} 中标</h1><p>${o.desc}本公司方案在国际竞标中胜出，即日起按月投入建设资金，建成后获得 20 年运营权。</p><div class="row actions-end"><button class="btn primary" data-m="resume">继续经营</button></div>`); }
     else if (p.type === 'ovLose'){ const o = G.OVERSEAS.find(x => x.id === p.id); toast('海外落标', `${o.name}：业主国选择了其他方案。`, 'bad'); showPolicyQueue(); }
     else if (p.type === 'ovDone'){ const o = G.OVERSEAS.find(x => x.id === p.id); setSpeed(0); modal(`<div class="stamp">海外项目通车</div><h1>${o.name} 建成通车</h1><p>中国标准的铁路在海外建成运营。今后 20 年，项目运营收益将按月计入公司营收。</p><div class="row actions-end"><button class="btn primary" data-m="resume">继续经营</button></div>`); }
@@ -2765,7 +2781,7 @@
       ${updates ? `<ol class="game-updates">${GAME_UPDATES.map(({ date, title, items }) => `<li class="game-update">
         <div class="game-update-head"><time class="num" datetime="${date}">${gameVersion(date)}</time><h2>${esc(title)}</h2></div>
         <ul>${items.map(item => `<li>${esc(item)}</li>`).join('')}</ul></li>`).join('')}</ol>` :
-        `<p class="game-info-version">铁道春秋 · 1985 <span class="num">${gameVersion(GAME_UPDATES[0].date)}</span></p>${gameCredits()}`}
+        `<p class="game-info-version">铁道春秋 · 1985 <span class="num">${gameVersion(GAME_UPDATES[0].date)}</span></p><p class="muted">${mapNote}</p>${gameCredits()}`}
       <div class="game-info-actions"><button class="btn primary" data-m="gameInfoBack">${from === 'settings' ? '返回设置' : '返回开始界面'}</button></div>
     </section>`);
     $('#top').inert = $('#main').inert = true;
@@ -2799,7 +2815,7 @@
         <button class="btn primary" data-m="new">自由经营（1985 年起）</button></div>
       <h3 class="space-top-16">剧本挑战</h3>
       <div class="scn-list">${G.SCENARIOS.map(sc => `<div class="card scn-card"><div class="row sb"><b>${sc.title}</b><span class="tag">${sc.year}–${sc.until}</span></div><p class="scn-brief">${measureText(sc.brief)}</p><div class="scn-footer"><p class="dim">目标：${measureText(sc.goal)} · <span class="measure">启动资金 ${W(sc.cash)}元</span></p><button class="btn sm" data-m="scn" data-id="${sc.id}">开始</button></div></div>`).join('')}</div>
-      <p class="dim start-note">本作故事、政策与公司均为虚构。车型性能参考历史资料，价格与成本按游戏需要设定。</p>`, true);
+      <p class="dim start-note">${mapNote} 车型性能参考历史资料，价格与成本按游戏需要设定。</p>`, true);
   }
   function boardModal(){
     const B = G.board(); const groups = {}; B.forEach(e => (groups[e.title] = groups[e.title] || []).push(e));
@@ -2813,7 +2829,7 @@
     setSpeed(0);
     modal(`<h1>经营手册</h1>
       <h3>基本循环</h3><ul>
-      <li><b>新建运营线路</b>：「线路」页 → 新建，在地图上点起点和终点，系统自动寻路；方框小城市需先开站才停靠。任何已建成的轨道（国铁、同业、自有）都可以使用。</li>
+      <li><b>新建运营线路</b>：「线路」页 → 新建，在地图上点起点和终点，系统自动寻路；方框小城市需先开站才停靠。任何已建成的轨道（既有铁路、同业、自有）都可以使用。</li>
       <li><b>购车并分配</b>：「购车」页选车型，选择线路后购买。国产车约 30 天交付，进口车约 75 天并受关税与年度额度限制。</li>
       <li><b>收入</b>：客流按城市人口、距离、年代增长计算，与国铁同线竞争——你的列车越快，分流越多；国铁未连通的城市对几乎由你独享。货运需求取决于煤炭、钢铁、港口等货运指数。合同货、政府电煤和春运任务优先分配，普通客货按长途优先分配。</li>
       <li><b>成本</b>：运行成本（燃料/电力/乘务）、过轨费（国铁基准 × 线路等级）、车辆维护、线路养护与利息。</li></ul>
@@ -2821,8 +2837,8 @@
       <li>点击地图上的走廊（实线为已建线路，虚线为可修建的走廊），在「建设」页选择等级与电气化后开工。</li>
       <li>自有线路：自己的列车免过轨费；国铁与同业列车会过轨并向你付费（可在「财务」调整费率）。</li>
       <li>抢先修建国铁历史上即将修建的线路（如大秦、京九、青藏），国铁会取消计划，转而租用你的线路。</li>
-      <li><b>边疆与海外</b>：地图西至中亚和巴基斯坦，北至西伯利亚，南至新加坡。跨境走廊中间有口岸标记，要等开放政策出台才能修建和开车。1992 年沿边开放保留丹东—新义州联运。过境要通关，去宽轨国家还要换轮。</li>
-      <li><b>东亚铁路主线</b>：2027 年 9 月、2028 年 1 月和 2030 年 1 月依次触发三段架空剧情。开放后可在「项目」里开行地区班次、立项跨境工程。台铁普铁和日本在来线用 1067 mm 窄轨。标准轨客车可在新竹、冈山、新函馆北斗等枢纽接续窄轨列车。地区货运开行后可收到当地合同。</li>
+      <li><b>边疆与海外</b>：地图西至中亚和帕米尔高原，北至西伯利亚，南至新加坡。跨境走廊中间有口岸标记，要等开放政策出台才能修建和开车。1992 年沿边开放保留丹东—新义州联运。过境要通关，去宽轨国家还要换轮。</li>
+      <li><b>东亚铁路主线</b>：2027 年 9 月、2028 年 1 月和 2030 年 1 月依次触发三段架空剧情。开放后可在「项目」里开行地区班次、立项铁路联通工程。台铁普铁和日本在来线用 1067 mm 窄轨。标准轨客车可在新竹、冈山、新函馆北斗等枢纽接续窄轨列车。地区货运开行后可收到当地合同。</li>
       <li>${plateauHelp} 电力机车与纯电动车组须走电气化线路。摆式列车在普速/快速线上可提速 20%。</li></ul>
       <h3>列车等级与机务段</h3><ul>
       <li>「线路」页可为每条客运线路选择直达、特快、普快或夜行卧铺。直达只停起讫两站，特快只停大城市；夜行卧铺适合 6–16 小时的行程，需要在编组里多挂硬卧、软卧。</li>
