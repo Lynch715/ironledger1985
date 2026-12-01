@@ -1092,3 +1092,8 @@ input[type=range]{accent-color:var(--green-900)}
   #maptools .layer-label{display:inline}
   #maptools .layer-label-short{display:none}
 }
+
+.plateau-car-art{position:relative}
+.plateau-corner{position:absolute;inset:auto 5px 3px auto;z-index:1}
+.tart.locust-green img{filter:hue-rotate(-25deg) saturate(.75)}
+#tc_CR200JSG .model-identity .name{white-space:normal;overflow-wrap:anywhere}

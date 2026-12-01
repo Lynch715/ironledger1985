@@ -98,3 +98,10 @@ const CARS = [
   { id:'NX82', name:'NX82型多用途平车', kind:'freight', country:'中国', year:2026, end:2099, vmax:140, load:78, tare:22, price:48, cargo:'钢材/集装箱', future:true,
     note:'（虚构车型）可折叠端墙的多用途平车，钢材、设备、集装箱都能装。', desc:'平车，载有成捆的钢卷和一个集装箱（集装箱上不要文字）' },
 ];
+
+// 高原 25T 沿用原编组参数和价格基年，增配供氧。
+for (const [id, kind] of [['YZ25T','硬座'], ['YW25T','硬卧'], ['RW25T','软卧']]){
+  const base = CARS.find(c => c.id === id);
+  CARS.push({ ...base, id:id + '_G', img:id, name:'25T型高原' + kind + '车', year:2006,
+    price:base.price * 1.4, priceYear:base.year, plateau:true, oxygen:true, note:'设有高原供氧系统的 25T 型' + kind + '车。' });
+}
