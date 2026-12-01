@@ -15,6 +15,7 @@ const CARGO_IDS = Object.keys(CARGO);
 
 // 货车厢可装货种
 const CAR_CARGO = {
+  TWBox:['general','grain'], TWCont:['cont'], JPCont:['cont'], JPBox:['general','grain'],
   P62:['general','grain'], C62A:['coal','ore'], C64:['coal','ore'], G60:['oil'], N17:['steel'],
   C70:['coal','ore','steel'], C80:['coal'], X1K:['cont'], US_HOPPER:['coal','grain'], US_STACK:['cont'],
   P64:['general','grain'], P70:['general','grain'], G70:['oil'], KM70:['coal','grain'], X2K:['cont'], NX70:['steel','cont'],

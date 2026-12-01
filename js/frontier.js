@@ -233,8 +233,8 @@ const FRONTIER_POLICIES = [
     effects:['开放中巴、中缅、中尼、中吉乌等通道','境外与跨境线路建设补贴 20%','跨境货运需求 +20%'],
     apply: s => { s.unlock.X4 = true; s.mods.abroadSubsidy = 0.20; s.mods.xbFreight = 1.2; } },
   { id:'X5', y:2018, m:9, title:'《半岛铁路对接试点安排》', tag:'开放',
-    text:'（虚构设定）朝鲜半岛南北铁路完成对接测试，本公司获准开行经平壤至首尔、釜山的国际列车。',
-    effects:['开放平壤—首尔通道','可在韩国修线与开车'],
+    text:'（架空剧情）南北铁路开始联合勘察。平壤、开城、首尔的调度部门进行接轨评估，正式联运仍需等待后续协议。',
+    effects:['完成半岛接轨勘察','东亚主线将在 2027 年 9 月推进'],
     apply: s => { s.unlock.X5 = true; } },
 ];
 
@@ -296,3 +296,226 @@ FRONTIER_EVENTS.forEach(ev => STATE_EVENTS.push(ev));
 FRONTIER_POLICIES.forEach(p => POLICIES.push(p));
 POLICIES.sort((a, b) => (a.y * 12 + a.m) - (b.y * 12 + b.m));   // 政策按 id 存档，按时间排序只影响显示
 Object.keys(FRONTIER_INDUSTRY).forEach(k => Object.assign(INDUSTRY[k], FRONTIER_INDUSTRY[k]));
+
+// 东亚扩图只追加数据。老档中的城市、走廊及历史事件序号均保留。
+const EAST_CITY_BASE = FRONTIER_RAW.length;
+const EAST_CITY_ROWS = [
+  ['平潭',119.72,25.50,8,0.035,2,'华东','海峡口岸',1],
+  ['台北',121.52,25.05,227,0.016,4,'台湾','枢纽',1],
+  ['板桥',121.46,25.01,47,0.017,2,'台湾','',1],
+  ['桃园',121.31,24.99,37,0.021,7,'台湾','工业',1],
+  ['新竹',120.97,24.80,28,0.024,5,'台湾','枢纽',1],
+  ['台中',120.68,24.14,56,0.021,8,'台湾','港口',1],
+  ['彰化',120.54,24.08,18,0.012,5,'台湾','',2],
+  ['嘉义',120.44,23.48,25,0.013,5,'台湾','粮食',1],
+  ['台南',120.21,23.00,55,0.017,7,'台湾','工业',1],
+  ['高雄',120.30,22.64,120,0.018,17,'台湾','港口',1],
+  ['屏东',120.49,22.67,18,0.014,5,'台湾','',2],
+  ['枋寮',120.59,22.37,3,0.008,2,'台湾','',3],
+  ['台东',121.12,22.79,10,0.011,2,'台湾','',2],
+  ['花莲',121.60,23.99,10,0.012,10,'台湾','港口',1],
+  ['宜兰',121.76,24.75,9,0.012,3,'台湾','',2],
+  ['新义州',124.40,40.10,22,0.011,5,'朝鲜半岛','口岸',1,'朝鲜'],
+  ['开城',126.55,37.97,14,0.011,3,'朝鲜半岛','',1,'朝鲜'],
+  ['大田',127.43,36.33,77,0.024,6,'朝鲜半岛','枢纽',1,'韩国'],
+  ['大邱',128.63,35.88,174,0.017,8,'朝鲜半岛','工业',1,'韩国'],
+  ['对马',129.33,34.32,5,0.004,1,'日本','海峡口岸',2,'日本'],
+  ['博多',130.42,33.59,115,0.016,12,'日本','港口',1,'日本'],
+  ['小仓',130.88,33.89,80,0.010,9,'日本','工业',1,'日本'],
+  ['广岛',132.48,34.40,105,0.012,7,'日本','工业',1,'日本'],
+  ['冈山',133.92,34.67,53,0.011,5,'日本','枢纽',1,'日本'],
+  ['新神户',135.20,34.71,141,0.010,10,'日本','港口',1,'日本'],
+  ['新大阪',135.50,34.73,262,0.009,12,'日本','枢纽',1,'日本'],
+  ['京都',135.76,34.99,147,0.008,4,'日本','旅游',1,'日本'],
+  ['名古屋',136.88,35.17,210,0.011,15,'日本','工业',1,'日本'],
+  ['新横滨',139.62,35.51,297,0.014,12,'日本','港口',1,'日本'],
+  ['东京',139.77,35.68,835,0.011,16,'日本','首都',1,'日本'],
+];
+FRONTIER_RAW.push(...EAST_CITY_ROWS);
+
+const eastSegments = stops => stops.slice(1).map((b,i) => [stops[i], b]);
+const TW_WEST = ['台北','板桥','桃园','新竹','台中','彰化','嘉义','台南','高雄'];
+const TW_EAST = ['台北','宜兰','花莲','台东'];
+const TW_HSR = ['板桥','桃园','新竹','台中','嘉义','台南','高雄'];
+const KR_TRUNK = ['首尔','大田','大邱','釜山'];
+const JP_SANYO = ['博多','小仓','广岛','冈山','新神户','新大阪'];
+const JP_TOKAIDO = ['新大阪','京都','名古屋','新横滨','东京'];
+const EAST_EDGE_BASE = FRONTIER_EDGES.length;
+const eastEdge = (a,b,terrain,line,v,elec,pol,options = {}) => [a,b,terrain,line,v,elec,0,pol,options];
+const eastLine = (stops,terrain,line,v,elec,pol,options) =>
+  eastSegments(stops).map(([a,b]) => eastEdge(a,b,terrain,line,v,elec,pol,options));
+FRONTIER_EDGES.push(
+  eastEdge('丹东','新义州',1.15,'中朝联运',60,0,'X1'),
+  eastEdge('新义州','平壤',1.25,'平义线',80,1,'X1'),
+  eastEdge('平壤','开城',1.35,'平釜线',80,1,'X1'),
+  ...eastLine(KR_TRUNK,1.25,'京釜线',100,1,'EA1'),
+  eastEdge('福州','平潭',1.45,'',0,0,'',{ dist:88 }),
+  ...eastLine(TW_WEST,1.2,'台铁西部干线',110,1,'EA2',{ railGauge:1067 }),
+  ...eastLine(['高雄','屏东','枋寮'],1.25,'台铁屏东线',90,0,'EA2',{ railGauge:1067 }),
+  eastEdge('台北','宜兰',1.65,'台铁宜兰线',90,0,'EA2',{ railGauge:1067 }),
+  eastEdge('宜兰','花莲',1.9,'台铁北迴线',95,0,'EA2',{ railGauge:1067 }),
+  eastEdge('花莲','台东',1.65,'台铁花东线',90,0,'EA2',{ railGauge:1067 }),
+  eastEdge('枋寮','台东',2.1,'',0,0,'EA2',{ railGauge:1067, dist:98 }),
+  eastEdge('台中','嘉义',1.2,'',0,0,'EA2',{ passengerOnly:true }),
+  ...eastLine(JP_SANYO,1.25,'山阳新干线',210,1,'EA3',{ passengerOnly:true }),
+  ...eastLine(JP_TOKAIDO,1.2,'东海道新干线',210,1,'EA3',{ passengerOnly:true }),
+);
+
+const EAST_STORIES = [
+  { id:'EA1', y:2027, m:9, project:'eaKorea', title:'韩朝统一 · 鸭绿江联运', tag:'东亚主线',
+    text:'架空剧情。朝鲜和韩国成立半岛联邦，与中国大陆签署铁路联运协议。新义州仍办理口岸手续，平壤与首尔纳入同一铁路调度。开城以南的联络线进入修复期。',
+    effects:['开放京釜、湖南、东海和半岛北部港口线路，丹东—新义州口岸完成电气化','开放开城—首尔工程，最早 2029 年 9 月通车','首发任务：丹东—釜山直达客车'] },
+  { id:'EA2', y:2028, m:1, project:'eaTaiwan', title:'台海统一 · 海峡第一班', tag:'东亚主线',
+    text:'架空剧情。两岸启动跨海铁路建设。福州—平潭接引线，新竹侧接入台湾高铁。台铁普速网保留原有轨距，跨线旅客可在新竹换乘。',
+    effects:['开放环岛普铁、高铁、港口接运和内湾客运支线','开放平潭—新竹海底隧道，最早 2036 年 1 月通车','首发任务：福州—台北直达客车'] },
+  { id:'EA3', y:2030, m:1, project:'eaJapan', title:'中日铁路合作 · 博多接车', tag:'东亚主线',
+    text:'架空剧情。中日关系改善，双方签署铁路合作协定。半岛联邦参与建设并允许铁路过境，釜山、对马和博多将共同接起日韩海峡通道。',
+    effects:['开放新干线、区域特急和日本 1067 mm 在来线货运','开放釜山—对马—博多海底铁路，最早 2040 年 1 月通车','首发任务：丹东—东京直达客车'] },
+];
+POLICIES.push(...EAST_STORIES.map(p => ({ ...p, apply(){} })));
+const EAST_EVENT_BASE = STATE_EVENTS.length;
+STATE_EVENTS.push(
+  { y:1986, m:11, kind:'speed', lines:['东海道新干线','山阳新干线'], v:220, east:true },
+  { y:1992, m:3, kind:'speed', lines:['东海道新干线'], v:270, east:true },
+  { y:1992, m:10, kind:'build', edges:[['枋寮','台东']], v:95, elec:0, name:'台铁南迴线', east:true },
+  { y:1997, m:3, kind:'speed', lines:['山阳新干线'], v:300, east:true },
+  { y:2003, m:7, kind:'elec', lines:['台铁宜兰线','台铁北迴线'], name:'宜兰线及北迴线电气化', east:true },
+  { y:2004, m:4, kind:'build', edges:eastSegments(KR_TRUNK.slice(0,3)), v:300, elec:1, name:'京釜高速铁路一期', east:true },
+  { y:2007, m:1, kind:'build', edges:eastSegments(TW_HSR), v:300, elec:1, name:'台湾高铁（板桥—左营）', east:true },
+  { y:2007, m:3, kind:'build', edges:[['台北','板桥']], v:300, elec:1, name:'台湾高铁台北延伸段', east:true },
+  { y:2010, m:11, kind:'build', edges:[['大邱','釜山']], v:300, elec:1, name:'京釜高速铁路二期', east:true },
+  { y:2014, m:6, kind:'elec', lines:['台铁花东线'], name:'花东线电气化', east:true },
+  { y:2015, m:3, kind:'speed', lines:['东海道新干线'], v:285, east:true },
+  { y:2020, m:12, kind:'build', edges:[['福州','平潭']], v:200, elec:1, name:'福平铁路', east:true },
+  { y:2020, m:12, kind:'elec', lines:['台铁屏东线','台铁南迴线'], name:'环岛铁路电气化', east:true },
+  { y:2027, m:9, kind:'elec', lines:['中朝联运'], name:'鸭绿江铁路口岸电气化（架空剧情）', east:true },
+);
+
+const EAST_PROJECTS = [
+  { id:'eaKorea', story:'EA1', name:'开城—首尔联络线', a:'开城', b:'首尔', from:2027, m:9, months:24, cost:42e8, v:160, terrain:1.45, k:1.2,
+    firstRun:['丹东','釜山'], approaches:[['丹东','新义州'],['新义州','平壤'],['平壤','开城'], ...eastSegments(KR_TRUNK)],
+    firstStops:['丹东','新义州','平壤','开城',...KR_TRUNK],
+    kind:'半岛联络线', desc:'半岛联邦成立后修复开城至首尔联络线，接通丹东、平壤和京釜干线。' },
+  { id:'eaTaiwan', story:'EA2', name:'台海铁路通道', a:'平潭', b:'新竹', from:2028, m:1, months:96, cost:900e8, v:250, terrain:2.8, k:1.08, passengerOnly:true,
+    firstRun:['福州','台北'], approaches:[['福州','平潭'],['新竹','桃园'],['桃园','板桥'],['板桥','台北']],
+    firstStops:['福州','平潭','新竹','桃园','板桥','台北'],
+    kind:'海底铁路', desc:'平潭—新竹海底铁路接入福平铁路和台湾高铁。新竹可换乘台铁，普速线保留窄轨。' },
+  { id:'eaJapan', story:'EA3', name:'日韩海峡铁路通道', a:'釜山', b:'博多', via:['对马'], from:2030, m:1, months:120, cost:1350e8, v:250, terrain:3.2, k:1.08, passengerOnly:true,
+    firstRun:['丹东','东京'], through:'eaKorea', approaches:eastSegments([...JP_SANYO, ...JP_TOKAIDO.slice(1)]),
+    firstStops:['丹东','新义州','平壤','开城',...KR_TRUNK,'对马',...JP_SANYO,...JP_TOKAIDO.slice(1)],
+    kind:'海底铁路', desc:'从釜山经对马接轨博多。日本侧接入山阳、东海道新干线。半岛联络线通车后可开行丹东至东京的贯通列车。' }
+];
+
+// 地区路网追加到既有东亚项目走廊之后，避免移动 v3 存档中的工程区段。
+const regionalCities = (region, country, rows) => rows.map(([name,lon,lat,pop,g,f,tag,tier]) => [name,lon,lat,pop,g,f,region,tag,tier || 1,country]);
+FRONTIER_RAW.push(
+  ...regionalCities('台湾','',[
+    ['基隆',121.74,25.13,34,.009,13,'港口'], ['苏澳',121.85,24.59,4,.007,8,'港口',2],
+    ['竹东',121.095,24.74,7,.010,2,'旅游',2], ['内湾',121.183,24.71,2,.006,1,'旅游',3],
+    ['竹南',120.88,24.69,6,.016,4,'工业',2], ['大甲',120.62,24.34,6,.014,4,'粮食',2], ['沙鹿',120.56,24.24,5,.015,5,'工业',2],
+  ]),
+  ...regionalCities('朝鲜半岛','朝鲜',[
+    ['南浦',125.40,38.74,28,.013,19,'港口'], ['顺川',125.94,39.42,12,.011,13,'煤炭',2],
+    ['咸兴',127.54,39.92,45,.014,15,'化工'], ['元山',127.43,39.16,22,.012,10,'港口'],
+  ]),
+  ...regionalCities('朝鲜半岛','韩国',[
+    ['水原',127.00,37.27,46,.024,13,'工业'], ['天安',127.15,36.81,25,.021,10,'工业'],
+    ['益山',126.95,35.94,22,.012,7,'粮食'], ['光州松汀',126.79,35.14,78,.019,15,'汽车'], ['木浦',126.39,34.79,22,.012,13,'港口'],
+    ['蔚山',129.23,35.56,51,.023,20,'汽车'], ['庆州',129.14,35.80,16,.011,5,'旅游'], ['浦项',129.35,36.07,28,.018,22,'钢港'],
+    ['光阳',127.58,34.96,8,.017,23,'钢港',2],
+  ]),
+  ...regionalCities('日本','日本',[
+    ['大宫',139.62,35.91,39,.012,6,'枢纽'], ['高崎',139.01,36.32,25,.010,8,'工业'], ['长野',138.19,36.64,31,.009,5,'旅游'],
+    ['富山',137.21,36.70,36,.008,11,'工业'], ['金泽',136.65,36.58,39,.008,9,'旅游'], ['敦贺',136.08,35.64,6,.007,6,'港口',2],
+    ['仙台',140.88,38.26,75,.012,13,'枢纽'], ['盛冈',141.13,39.70,24,.008,5,'枢纽'], ['八户',141.432,40.509,22,.007,11,'港口'],
+    ['新青森',140.695,40.828,28,.006,7,'港口'], ['木古内',140.433,41.678,0.8,.004,1,'',3],
+    ['新函馆北斗',140.646,41.904,23,.008,7,'枢纽'], ['长万部',140.37,42.51,1.3,.004,2,'',3], ['札幌',141.35,43.06,154,.010,17,'枢纽'],
+    ['熊本',130.69,32.79,57,.010,12,'枢纽'], ['新八代',130.62,32.52,8,.006,7,'工业',2], ['鹿儿岛中央',130.54,31.58,47,.008,12,'港口'],
+    ['鸟栖',130.52,33.37,5,.011,14,'陆港',2], ['久留米',130.50,33.32,22,.010,11,'工业'], ['大牟田',130.44,33.03,16,.006,10,'工业',2],
+    ['坂出',133.85,34.31,6,.006,13,'港口',2], ['高松',134.044,34.351,31,.008,8,'枢纽'], ['丸龟',133.80,34.29,8,.006,6,'工业',2],
+    ['伊予西条',133.185,33.910,9,.006,6,'工业',2], ['松山',132.752,33.841,42,.008,8,'旅游'],
+  ]),
+);
+
+const KR_HONAM = ['大田','益山','光州松汀','木浦'];
+const JP_TOHOKU = ['东京','大宫','仙台','盛冈','八户','新青森'];
+const JP_HOKURIKU = ['大宫','高崎','长野','富山','金泽','敦贺'];
+const JP_KYUSHU = ['博多','熊本','新八代','鹿儿岛中央'];
+const JP_KYUSHU_FREIGHT = ['博多','鸟栖','久留米','大牟田','熊本'];
+const JP_HOKKAIDO = ['新青森','木古内','新函馆北斗'];
+const JP_SHIKOKU = ['高松','坂出','丸龟','伊予西条','松山'];
+const jpNarrow = { railGauge:1067 };
+const twNarrow = { railGauge:1067 };
+const jpExpress = { passengerOnly:true };
+const eastCandidate = (stops,terrain,pol,options) => eastLine(stops,terrain,'',0,0,pol,options);
+const EAST_REGIONAL_EDGES = [
+  ...eastLine(['台北','基隆'],1.2,'台铁纵贯线北段',110,1,'EA2',twNarrow),
+  ...eastLine(['宜兰','苏澳'],1.25,'台铁宜兰线',90,1,'EA2',twNarrow),
+  ...eastLine(['新竹','竹东','内湾'],1.6,'台铁内湾线',70,0,'EA2',{ ...twNarrow, passengerOnly:true, regionalLineOnly:true }),
+  ...eastLine(['新竹','竹南','大甲','沙鹿','台中'],1.18,'台铁海线',105,1,'EA2',twNarrow),
+  ...eastLine(['平壤','南浦'],1.18,'平南线',80,1,'EA1'),
+  ...eastLine(['平壤','顺川','咸兴','清津'],1.5,'平罗线',85,1,'EA1'),
+  ...eastLine(['咸兴','元山'],1.36,'江原线',80,1,'EA1'),
+  ...eastLine(['首尔','水原','天安','大田'],1.19,'京釜普速线',130,1,'EA1'),
+  ...eastLine(KR_HONAM,1.22,'湖南线',135,1,'EA1'),
+  ...eastLine(['光州松汀','光阳'],1.38,'庆全线',100,1,'EA1'),
+  ...eastLine(['釜山','蔚山','庆州','浦项'],1.23,'东海线',115,1,'EA1'),
+  ...eastLine(['大邱','庆州'],1.35,'大邱线',105,1,'EA1'),
+  ...eastCandidate(JP_TOHOKU.slice(0,2),1.1,'EA3',jpExpress),
+  ...eastLine(JP_TOHOKU.slice(1,4),1.27,'东北新干线',240,1,'EA3',jpExpress),
+  ...eastCandidate(JP_TOHOKU.slice(3),1.24,'EA3',jpExpress),
+  ...eastLine(JP_HOKURIKU.slice(0,2),1.15,'上越新干线',240,1,'EA3',jpExpress),
+  ...eastCandidate(JP_HOKURIKU.slice(1),1.46,'EA3',jpExpress),
+  ...eastCandidate(JP_HOKKAIDO.slice(0,2),2.35,'EA3',{ ...jpExpress, dist:105 }),
+  ...eastCandidate(JP_HOKKAIDO.slice(1),1.5,'EA3',jpExpress),
+  ...eastLine(['新函馆北斗','长万部','札幌'],1.48,'函馆本线接续线',120,0,'EA3',jpNarrow),
+  ...eastCandidate(JP_KYUSHU,1.35,'EA3',jpExpress),
+  ...eastLine(JP_KYUSHU_FREIGHT,1.18,'鹿儿岛本线',100,1,'EA3',jpNarrow),
+  ...eastCandidate(['冈山','坂出'],1.9,'EA3',{ ...jpNarrow, dist:50 }),
+  ...eastLine(JP_SHIKOKU,1.28,'予赞线',120,1,'EA3',jpNarrow),
+];
+
+const EAST_REGIONAL_EVENT_BASE = STATE_EVENTS.length;
+const SEIKAN_LINE = '北海道新干线·青函段';
+const eastOpening = (y,m,name,stops,v) => ({ y,m,kind:'build',name,edges:eastSegments(stops),v,elec:1,east:true });
+STATE_EVENTS.push(
+  eastOpening(1988,4,'濑户大桥线',['冈山','坂出'],100),
+  eastOpening(1991,6,'东北新干线东京延伸',JP_TOHOKU.slice(0,2),240),
+  eastOpening(1997,10,'长野新干线',JP_HOKURIKU.slice(1,3),260),
+  eastOpening(2002,12,'东北新干线八户延伸',JP_TOHOKU.slice(3,5),260),
+  eastOpening(2004,3,'九州新干线南段',JP_KYUSHU.slice(2),260),
+  eastOpening(2010,12,'东北新干线新青森延伸',JP_TOHOKU.slice(4),260),
+  eastOpening(2011,3,'九州新干线全线',JP_KYUSHU.slice(0,3),260),
+  { y:2013, m:3, kind:'speed', lines:['东北新干线'], v:320, east:true },
+  eastOpening(2015,3,'北陆新干线金泽延伸',JP_HOKURIKU.slice(2,5),260),
+  eastOpening(2016,3,SEIKAN_LINE,JP_HOKKAIDO.slice(0,2),140),
+  eastOpening(2016,3,'北海道新干线·渡岛段',JP_HOKKAIDO.slice(1),260),
+  eastOpening(2024,3,'北陆新干线敦贺延伸',JP_HOKURIKU.slice(4),260),
+);
+// 历史事件序号已写入存档，新增事件须追加。
+const SEIKAN_SPEED_EVENT = STATE_EVENTS.length;
+STATE_EVENTS.push({ y:2019, m:3, kind:'speed', lines:[SEIKAN_LINE], name:'青函隧道提速', v:160, east:true });
+
+const EAST_SERVICES = [
+  { id:'krPort', story:'EA1', name:'港口煤运', model:'KR8500', use:'freight', cargo:'coal', stops:['顺川','平壤','南浦'], note:'把顺川的煤运到南浦港。联络线建设期间也可经营。' },
+  { id:'krHonam', story:'EA1', name:'湖南干线客运', model:'KRKTX2', stops:KR_HONAM, note:'串起大田、光州和木浦，可与南北干线接续。' },
+  { id:'krEast', story:'EA1', name:'东海沿线钢材', model:'KR8500', use:'freight', cargo:'steel', stops:['浦项','庆州','蔚山','釜山'], note:'浦项的钢材运往蔚山汽车厂和釜山港。' },
+  { id:'twCoast', story:'EA2', name:'台湾西部港口接运', model:'TWR150', use:'freight', cargo:'cont', stops:['基隆','台北','板桥','桃园','新竹','竹南','大甲','沙鹿','台中'], note:'沿海线连接基隆、台中两处港口，用窄轨集装箱车。' },
+  { id:'twEast', story:'EA2', name:'东岸区间客运', model:'TWEMU900', stops:['台北','宜兰','花莲','台东'], note:'用窄轨电联车跑东岸，在台北接续台湾高铁。' },
+  { id:'twValley', story:'EA2', name:'新竹内湾支线', model:'TWDR1000', stops:['新竹','竹东','内湾'], note:'用两节编组跑山区支线。旅客可在新竹换乘高铁。' },
+  { id:'jpNorth', story:'EA3', name:'东北、北海道新干线', model:'JPH5', stops:[...JP_TOHOKU,...JP_HOKKAIDO.slice(1)], note:'东京经青函隧道至新函馆北斗，可换乘在来线去札幌。' },
+  { id:'jpSapporo', story:'EA3', name:'北海道在来线接续', model:'JPKIHA261', stops:['新函馆北斗','长万部','札幌'], note:'经营窄轨柴油特急，接续新干线旅客。' },
+  { id:'jpHokuriku', story:'EA3', name:'北陆新干线', model:'JPH5', stops:['东京',...JP_HOKURIKU], note:'从东京分流到长野、金泽和敦贺，补上日本海沿岸客运。' },
+  { id:'jpKyushu', story:'EA3', name:'九州新干线', model:'JPH5', stops:JP_KYUSHU, note:'从博多向南到熊本和鹿儿岛中央，可接续跨海客车。' },
+  { id:'jpFreight', story:'EA3', name:'九州港口集装箱', model:'JPEF210', use:'freight', cargo:'cont', stops:JP_KYUSHU_FREIGHT, note:'用窄轨货车串联博多、鸟栖物流站和熊本。' },
+  { id:'jpShikoku', story:'EA3', name:'濑户内海跨岛客运', model:'JP8600', stops:['冈山','坂出',...JP_SHIKOKU.slice(2)], note:'经濑户大桥进入四国。冈山可换乘山阳新干线，坂出可分出高松短途班次。' },
+];
+const EAST_INTERCHANGES = ['台北','新竹','台中','高雄','博多','冈山','新函馆北斗'];
+// 架空联运协议下的区域客票与既有线租用费，基准为游戏内对应费率。
+const EAST_MARKETS = {
+  EA1:{ fare:2.25, narrowFare:2.25, paxFee:.65, freightFee:.48 },
+  EA2:{ fare:1.12, narrowFare:1.75, paxFee:.63, freightFee:.82 },
+  EA3:{ fare:1.18, narrowFare:3.8, paxFee:.63, freightFee:.78 },
+};
+const EAST_TOUR_STOPS = ['竹东','内湾'];
+Object.assign(INDUSTRY.grain, { 大甲:5, 益山:8, 熊本:9 });

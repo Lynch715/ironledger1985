@@ -105,3 +105,17 @@ for (const [id, kind] of [['YZ25T','硬座'], ['YW25T','硬卧'], ['RW25T','软�
   CARS.push({ ...base, id:id + '_G', img:id, name:'25T型高原' + kind + '车', year:2006,
     price:base.price * 1.4, priceYear:base.year, plateau:true, oxygen:true, note:'设有高原供氧系统的 25T 型' + kind + '车。' });
 }
+
+// 台铁窄轨车厢，编组能力和采购价格为游戏数值。
+CARS.push(
+  { id:'TWCoach', name:'台铁窄轨客车', kind:'pax', country:'中国台湾', year:1985, end:2099, vmax:110, seats:72, tare:36,
+    price:42, comfort:1.22, ac:true, railGauge:1067, eastPermit:'EA2', img:'YZ22', note:'适用于 1067 mm 台铁普速线路。' },
+  { id:'TWBox', name:'台铁窄轨棚车', kind:'freight', country:'中国台湾', year:1985, end:2099, vmax:90, load:38, tare:16,
+    price:13, cargo:'件杂货/粮食', railGauge:1067, eastPermit:'EA2', img:'P62', note:'适用于 1067 mm 台铁普速线路，可运输粮食与件杂货。' },
+  { id:'TWCont', name:'台铁集装箱平车', kind:'freight', country:'中国台湾', year:1990, end:2099, vmax:100, load:40, tare:17,
+    price:21, cargo:'集装箱', railGauge:1067, eastPermit:'EA2', img:'X1K', note:'1067 mm 轨距，用于基隆、台中等港口之间的货运。' },
+  { id:'JPCont', name:'KoKi 106 型集装箱平车', kind:'freight', country:'日本', year:1997, end:2099, vmax:110, load:40, tare:19,
+    price:23, cargo:'集装箱', railGauge:1067, eastPermit:'EA3', img:'X2K', note:'日本在来线用集装箱平车。' },
+  { id:'JPBox', name:'日本窄轨有盖货车', kind:'freight', country:'日本', year:1985, end:2099, vmax:90, load:38, tare:18,
+    price:14, cargo:'件杂货/粮食', railGauge:1067, eastPermit:'EA3', img:'P62', note:'用于 1067 mm 在来线的件杂货和粮食运输。' },
+);

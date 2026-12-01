@@ -114,6 +114,7 @@ table.t tr:hover td{background:var(--paper-2)}
 .layer-check .ui-icon{width:11px;height:11px}
 [aria-pressed=false] .layer-check .ui-icon{visibility:hidden}
 .layer-label-short{display:none}
+#maptools #bLegend{display:none}
 #legend{position:absolute;bottom:48px;right:56px;background:var(--paper-1);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font-size:var(--fs-sm);color:var(--text2);backdrop-filter:blur(4px)}
 #legend div{display:flex;align-items:center;gap:6px;margin:2px 0}
 #legend i{display:inline-block;width:22px;height:3px;border-radius:var(--r)}
@@ -250,11 +251,15 @@ canvas.chart{width:100%;height:190px;display:block;background:var(--bg2);border:
   #tabs button{flex:none;padding:10px 13px 8px;font-size:var(--fs-body)}
   #panelBody{padding:10px 10px calc(24px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
   /* 地图覆盖层 */
-  #maptools{top:6px;left:6px;right:6px;max-width:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #maptools{top:6px;left:6px;right:6px;max-width:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;z-index:6}
   #maptools::-webkit-scrollbar{display:none}
   #maptools .chip{flex:none;padding:4px 10px}
   #legend{display:none}
-  body.m-map #legend{display:block;bottom:38px;right:auto;left:6px;font-size:var(--fs-cap);padding:6px 8px}
+  #maptools #bLegend{display:inline-flex}
+  #mapwrap.legend-open #legend{
+    display:block;bottom:38px;right:auto;left:6px;max-height:max(0px,calc(100% - var(--map-tools-bottom,52px) - 44px));
+    overflow:auto;overscroll-behavior:contain;font-size:var(--fs-cap);padding:6px 8px
+  }
   #ticker{height:28px;font-size:var(--fs-cap)}
   #ticker .lbl{padding:0 8px}
   #zoom{right:6px;bottom:36px}
@@ -1094,6 +1099,11 @@ input[type=range]{accent-color:var(--green-900)}
 }
 
 .plateau-car-art{position:relative}
+#legend .paint-planned{height:0;border-top:2px dashed var(--ink-2);background:none}
+@media(min-width:401px) and (max-width:760px){
+  #maptools{flex-wrap:wrap}
+  #maptools #bEastMap,#maptools #bLegend{flex:0 0 auto}
+}
 .plateau-corner{position:absolute;inset:auto 5px 3px auto;z-index:1}
 .tart.locust-green img{filter:hue-rotate(-25deg) saturate(.75)}
 #tc_CR200JSG .model-identity .name{white-space:normal;overflow-wrap:anywhere}

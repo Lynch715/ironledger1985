@@ -54,7 +54,7 @@ const Art = (() => {
     s += bogie(x0+34, 2, 6.5) + (x1<W+20? bogie(x1-34,2,6.5):'');
     return s;
   }
-  function plate(x,y,txt,color){ return `<rect x="${x}" y="${y}" width="${txt.length*5.6+8}" height="10" rx="1.5" fill="${color||'#d8c48a'}" opacity=".95"/><text x="${x+4}" y="${y+7.8}" font-size="7.5" font-family="Menlo,Consolas,monospace" fill="#1b1b1b" font-weight="700">${txt}</text>`; }
+  function plate(x,y,txt,color){ if (!txt) return ''; return `<rect x="${x}" y="${y}" width="${txt.length*5.6+8}" height="10" rx="1.5" fill="${color||'#d8c48a'}" opacity=".95"/><text x="${x+4}" y="${y+7.8}" font-size="7.5" font-family="Menlo,Consolas,monospace" fill="#1b1b1b" font-weight="700">${txt}</text>`; }
 
   // ---------------- 蒸汽机车 ----------------
   function steam(a, pax){
@@ -240,6 +240,7 @@ const Art = (() => {
     s += `<path d="${body}" fill="url(#${id})" stroke="${shade(c,-0.45)}" stroke-width="1"/>`;
     s += `<g clip-path="url(#${clip})">`;
     if (hstMode){ s += `<rect x="0" y="${top}" width="${nx+30}" height="${bot-top}" fill="${a.body}"/><rect x="${nx+30}" y="${top}" width="${carEnd}" height="${bot-top}" fill="${a.body2}"/>`; }
+    if (a.upper) s += `<rect x="0" y="${top}" width="${carEnd}" height="31" fill="${a.upper}"/>`;
     // 腰线
     s += `<path d="M0 ${top+31} L${carEnd} ${top+31} L${carEnd} ${top+37} L0 ${top+37} Z" fill="${a.stripe}"/>`;
     if (a.stripe2) s += `<rect x="0" y="${top+39}" width="${carEnd}" height="2.5" fill="${a.stripe2}"/>`;
@@ -273,7 +274,7 @@ const Art = (() => {
     // 裙板与转向架
     s += `<path d="M${x0+14} ${bot} L${carEnd} ${bot} L${carEnd} ${bot+5} L${x0+22} ${bot+5} Z" fill="${shade(c,-0.5)}"/>`;
     s += bogie(nx+34, 2, 7) + bogie(carEnd-40, 2, 7);
-    if (nose.power || hstMode){ if(!hstMode) s += panto(carEnd-80, top, false); }
+    if (nose.power && !hstMode && a.panto1 !== false) s += panto(carEnd-80, top, false);
     s += plate(carEnd-90, bot-15, a.num, '#e8ecef');
     return s;
   }
@@ -282,6 +283,7 @@ const Art = (() => {
     let s = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(c,0.35)}"/><stop offset=".45" stop-color="${c}"/><stop offset="1" stop-color="${shade(c,-0.22)}"/></linearGradient></defs>`;
     s += `<rect x="${x0}" y="${top}" width="${x1-x0}" height="${92-top}" rx="6" fill="url(#${id})" stroke="${shade(c,-0.45)}"/>`;
     s += `<rect x="${x0}" y="${top+31}" width="${x1-x0}" height="6" fill="${a.stripe}"/>`;
+    if (a.upper) s += `<rect x="${x0}" y="${top}" width="${x1-x0}" height="31" rx="6" fill="${a.upper}"/>`;
     if (a.duplex){ for(let x=x0+14;x<x1-10;x+=17) s += `<rect x="${x}" y="${top+6}" width="12" height="8" rx="1.5" fill="${a.window}"/><rect x="${x}" y="${top+18}" width="12" height="9" rx="1.5" fill="${a.window}"/>`; }
     else for(let x=x0+14;x<x1-10;x+=17) s += `<rect x="${x}" y="${top+12}" width="12" height="12" rx="2" fill="${a.window||'#1d2a3a'}"/>`;
     s += `<rect x="${x0}" y="92" width="${x1-x0}" height="5" fill="${shade(c,-0.5)}"/>`;
@@ -333,7 +335,7 @@ const Art = (() => {
   function carSVG(c){ uid++; return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="train-art" preserveAspectRatio="xMidYMid meet">${track()}${carSvg(c)}</svg>`; }
 
   function svg(model, opts={}){
-    const a = model.art; uid++;
+    const a = model.art || { style:'cab', body:'#6b7479', stripe:'#6b7479', roof:'#555e64', window:'#343e43' }; uid++;
     let inner = '';
     if (a.style==='steam') inner = steam(a, model.use==='pax');
     else if (a.style==='cab') inner = cab(a);
