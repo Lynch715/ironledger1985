@@ -719,7 +719,10 @@
   }
   mobile.addEventListener('change', () => setKpiDetail(false));
   function setMenu(open){
-    if (open) setKpiDetail(false);
+    if (open){
+      setKpiDetail(false);
+      setMapLayers(false);
+    }
     top.classList.toggle('menu', open);
     menuButton.setAttribute('aria-expanded', open);
   }

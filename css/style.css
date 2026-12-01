@@ -234,6 +234,7 @@ canvas.chart{width:100%;height:190px;display:block;background:var(--bg2);border:
   .kpi span{font-size:var(--fs-body)}
   .topbtns{display:none;position:absolute;top:44px;right:6px;flex-direction:column;gap:6px;padding:8px;background:var(--green-900);border:1px solid var(--green-600);box-shadow:var(--shadow);z-index:60}
   .topbtns .btn{min-width:96px;min-height:36px;font-size:var(--fs-body)}
+  #top.menu{z-index:31}
   #top.menu .topbtns{display:flex}
   /* 主体：上图下面板 */
   #main{flex-direction:column;flex:1;min-height:0;height:auto}
