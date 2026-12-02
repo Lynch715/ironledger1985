@@ -1865,8 +1865,8 @@
     if (!list.length) html += '<div class="empty-state">没有符合条件的车厢。</div>';
     list.forEach(c => { const av = G.carAvailable(c), locked = stockLock(c);
       html += `<div class="tcard ${av?'':'na'}"><div class="art">${carArt(c.id)}<span class="flag">${c.country}</span><span class="yr">${c.year}–${c.end>=G.FAR_END?'':c.end}</span></div><div class="body">
-        <div class="row sb model-heading"><b class="name clip-name" title="${esc(c.name)}">${esc(c.name)}</b><span class="tag ${c.kind==='pax'?'blue':'green'}">${c.kind==='pax'?'客车':'货车 · '+c.cargo}</span></div>
-        <div class="specs">${c.kind==='pax' ? `<div><label>定员</label><b>${c.seats} 人</b></div><div><label>舒适度</label><b>${c.comfort.toFixed(1)}${c.ac ? ' ' + icon('cooling', '空调') : ''}</b></div>` : `<div><label>载重</label><b>${c.load} t</b></div><div><label>货类</label><b class="type-cap">${c.cargo}</b></div>`}
+        <div class="row sb model-heading"><b class="name clip-name" title="${esc(c.name)}">${esc(c.name)}</b><span class="tag ${c.kind==='pax'?'blue':'green'}">${c.kind==='pax'?'客车':'货车'}</span></div>
+        <div class="specs">${c.kind==='pax' ? `<div><label>定员</label><b>${c.seats} 人</b></div><div><label>舒适度</label><b>${c.comfort.toFixed(1)}${c.ac ? ' ' + icon('cooling', '空调') : ''}</b></div>` : `<div><label>载重</label><b>${c.load} t</b></div><div><label>可装货种</label><span class="row wrap gap-4">${cargoTagsForCars([{ id:c.id, n:1 }])}</span></div>`}
           <div><label>自重</label><b>${c.tare} t</b></div><div><label>构造速度</label><b>${c.vmax} km/h</b></div></div>
         <div class="note">${c.note}</div>
         <div class="row sb"><span class="num gold">${fmtY(G.carPrice(c))} / 辆</span>${av ? `<button class="btn sm" data-act="buyDepotCar" data-id="${c.id}">购入车厢库</button>` : `<span class="tag">${locked ? `${locked.y}年${locked.m}月开放采购` : c.year > y ? c.year + ' 年上市' : '已停产'}</span>`}</div></div></div>`; });
@@ -1883,6 +1883,10 @@
     return Object.entries(d.n).filter(([, n]) => n !== 0).map(([id, n]) => ({ id, n }));
   }
   const carListText = cars => cars.length ? cars.map(({ id, n }) => `${G.carById[id].name} ×${n}`).join('、') : '未编组';
+  function cargoTagsForCars(cars){
+    const { caps } = G.cargoCaps({ cars });
+    return CARGO_IDS.filter(g => caps[g] > 0).map(g => `<span class="tag tag-cargo" style="--item-color:${CARGO[g].color}">${CARGO[g].name}</span>`).join('');
+  }
   function paperworkActions(label, action, cancel = 'close'){
     return `<div class="paperwork-actions"><button class="btn" data-m="${cancel}">取消</button><button class="btn primary" ${action}>${label}</button></div>`;
   }
@@ -1911,6 +1915,12 @@
     ] : [];
     $('#consist-preview').innerHTML = `${order && !unit ? `<p class="consist-summary">每列编组　${valid ? esc(carListText(selected)) : '请输入有效数量'}</p>` : ''}
       ${metrics.length ? `<div class="consist-metrics">${metrics.map(([label, value]) => `<div class="stat"><label>${label}</label><b>${value}</b></div>`).join('')}</div>` : ''}`;
+    const cargoSummary = $('#consist-cargo');
+    if (cargoSummary){
+      const tags = valid ? cargoTagsForCars(selected) : '';
+      const html = `<b>编组可装货种</b>${tags || `<span class="dim">${valid ? '未挂货车厢' : '请输入有效的车厢数量'}</span>`}`;
+      if (cargoSummary.innerHTML !== html) cargoSummary.innerHTML = html;
+    }
     const sum = order ? q.total : q.cost;
     $('#consist-totals').innerHTML = `<div class="row sb"><b>${order ? '总支出' : '新增支出'}</b><b class="num">${sum === undefined ? '—' : fmtY(sum)}</b></div>
       ${notes.length ? `<small>${esc(notes.join(' · '))}</small>` : ''}
@@ -1936,11 +1946,13 @@
         ${order && !unit ? `<label>编组方案 <select data-cm-field="scheme" aria-label="编组方案">${[['default','默认编组'],['custom','自定编组'],['bare','只购车头']].map(([key, name]) => `<option value="${key}" ${key === d.scheme ? 'selected' : ''}>${name}</option>`).join('')}</select></label>` : ''}
       </div>` : ''}
       <div id="consist-preview"></div>
-      ${custom ? `<p class="consist-help">${order ? '填写每列车的车厢数量，整批使用同一编组。' : '拆下的车厢自动入库。'}挂车优先使用库存，缺少的在售车厢会自动购入。每列最多 ${maxCars} 辆。</p>
-        <div class="clist">${list.map(c => {
+      ${custom ? `<p class="consist-help">${order ? '填写每列车的车厢数量，整批使用同一编组。' : '拆下的车厢自动入库。'}挂车优先使用库存，缺少的在售车厢会自动购入。每列最多 ${maxCars} 辆。</p>` : ''}
+      ${d.service === 'freight' ? '<div id="consist-cargo" class="row wrap gap-6 space-bottom-8 type-sm" role="status"></div>' : ''}
+      ${custom ? `<div class="clist">${list.map(c => {
           const n = d.n[c.id] || 0, stock = depot[c.id]?.n || 0, available = G.carAvailable(c);
           return `<div class="crow"><span class="thumb cthumb">${carArt(c.id, 's')}</span>
-          <div class="cinfo"><b class="clip-name" title="${esc(c.name)}">${esc(c.name)}</b><div class="dim">${measureText(`${c.vmax} km/h`)} · ${available ? `<span class="measure">${fmtY(G.carPrice(c))}/辆</span>` : '已停产'}${stock ? ` · 库存 ${stock} 辆` : ''}</div></div>
+          <div class="cinfo"><b class="clip-name" title="${esc(c.name)}">${esc(c.name)}</b><div class="dim">${measureText(`${c.vmax} km/h`)} · ${available ? `<span class="measure">${fmtY(G.carPrice(c))}/辆</span>` : '已停产'}${stock ? ` · 库存 ${stock} 辆` : ''}</div>
+          ${c.kind === 'freight' ? `<div class="row wrap gap-4 space-top-4"><span class="dim">可装</span>${cargoTagsForCars([{ id:c.id, n:1 }])}</div>` : ''}</div>
           <div class="cstep"><button class="btn sm" data-cm="dec" data-id="${c.id}" aria-label="减少一节车厢">${icon('minus')}</button>
           <input class="num" type="number" inputmode="numeric" min="0" max="${maxCars}" step="1" data-cm-input="car" data-id="${c.id}" value="${n}" aria-label="${esc(c.name)}数量">
           <button class="btn sm" data-cm="inc" data-id="${c.id}" aria-label="增加一节车厢">${icon('plus')}</button><button class="btn sm" data-cm="inc5" data-id="${c.id}" aria-label="增加五节车厢">${icon('plus')}5</button></div></div>`;
