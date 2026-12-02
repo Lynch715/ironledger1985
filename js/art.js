@@ -4,6 +4,7 @@
 const Art = (() => {
   let uid = 0;
   const W = 420, H = 130, RAIL = 112;
+  const esc = value => String(value).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
   function hex2rgb(h){ h=h.replace('#',''); if(h.length===3) h=h.split('').map(c=>c+c).join(''); const n=parseInt(h,16); return [(n>>16)&255,(n>>8)&255,n&255]; }
   function rgb2hex(r,g,b){ return '#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join(''); }
@@ -335,7 +336,14 @@ const Art = (() => {
   function carSVG(c){ uid++; return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="train-art" preserveAspectRatio="xMidYMid meet">${track()}${carSvg(c)}</svg>`; }
 
   function svg(model, opts={}){
-    const a = model.art || { style:'cab', body:'#6b7479', stripe:'#6b7479', roof:'#555e64', window:'#343e43' }; uid++;
+    let a = model.art || { style:'cab', body:'#6b7479', stripe:'#6b7479', roof:'#555e64', window:'#343e43' };
+    // 自主设计的立绘参数随存档读入，生成 SVG 时按文本或属性值输出。
+    if (model.design){
+      a = Object.fromEntries(Object.entries(a)
+        .filter(([, value]) => typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
+        .map(([key, value]) => [key, typeof value === 'string' ? esc(value) : value]));
+    }
+    uid++;
     let inner = '';
     if (a.style==='steam') inner = steam(a, model.use==='pax');
     else if (a.style==='cab') inner = cab(a);

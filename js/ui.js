@@ -71,7 +71,7 @@
   ];
   const gameVersion = date => date.replace(/-/g, '.');
   const RIVAL = {}; RIVALS.forEach(r => RIVAL[r.id] = r);
-  const ownerName = o => o==='P' ? (G.S.company) : o==='S' ? '国家铁路' : (RIVAL[o] ? RIVAL[o].name : o);
+  const ownerName = o => o==='P' ? esc(G.S.company) : o==='S' ? '国家铁路' : esc(RIVAL[o]?.name ?? o);
   const legacyRouteColors = ['#b3261e','#1d5e9e','#2f6b3f','#c27a12','#6a3d8f','#0f7a7a','#8e1c56','#5a6a1a','#a0522d','#33507a']; // ui-lint: 分类色（旧档的线路色标）
   function routeColor(route){
     const index = legacyRouteColors.indexOf(route.color);
@@ -109,9 +109,10 @@
     delete imgOK[img.dataset.k]; const k = img.dataset.k.split('|')[0]; img.remove(); if (d){ d.classList.remove('has-img'); if (!d.querySelector('svg')) d.insertAdjacentHTML('beforeend', svgOf(k)); } };
   function tartHTML(dir, id, k, sz){
     const ik = k + '|' + sz, ok = imgOK[ik], livery = k === 't:CR200JSG' ? ' locust-green' : '';
-    if (ok) return `<div class="tart has-img${livery}"><img src="${ok}" alt="" data-k="${ik}" onerror="__artErr(this)"></div>`;
+    if (ok) return `<div class="tart has-img${livery}"><img src="${esc(ok)}" alt="" data-k="${esc(ik)}" onerror="__artErr(this)"></div>`;
     const version = updatedArt.has(id) ? '?v=20261126-map-labels' : '';
-    return `<div class="tart${livery}"><img src="img/${dir}/${sz}/${id}.webp${version}" data-png="img/${dir}/${id}.png${version}" alt="" data-k="${ik}" onload="__artOk(this)" onerror="__artErr(this)">${svgOf(k)}</div>`; }
+    const file = encodeURIComponent(id);
+    return `<div class="tart${livery}"><img src="img/${dir}/${sz}/${file}.webp${version}" data-png="img/${dir}/${file}.png${version}" alt="" data-k="${esc(ik)}" onload="__artOk(this)" onerror="__artErr(this)">${svgOf(k)}</div>`; }
   const artOf = (m, key, sz) => { artModel[key] = m; return tartHTML('trains', (m && m.img) || m.id, 't:' + key, sz || 'm'); };
   const art = (id, sz) => artOf(G.trainById[id], id, sz);
   const carArt = (id, sz) => {
@@ -960,7 +961,7 @@
         <div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t">${conns.map(x => `<tr class="clickable" data-act="selEdge" data-e="${x.e.i}" title="查看该走廊"><td>→ ${C[x.o].name}</td><td class="num r">${x.e.dist} km</td><td>${G.edgeLock(x.e) ? '<span class="dim">未开放</span>' : x.ts.length ? x.ts.map(t => `<span class="swatch paint-custom" style="--item-color:${ownerColor(t.owner)}" title="${trackOwnerName(t.owner,x.e)}"></span>`).join('') + `<span class="dim">${Math.max(...x.ts.map(t=>t.v))} km/h</span>` : '<span class="dim">未建</span>'}</td></tr>`).join('')}</table></div>
         <h3>客流潜力最高的目的地（月客流，全方式）</h3>
         <div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t">${dem.map(x => `<tr><td>${x.o.name}</td><td class="num r">${x.d} km</td><td class="num r">${(x.D/1e4).toFixed(1)} 万人次</td></tr>`).join('')}</table></div>
-        ${routes.length ? `<h3>途经本站的线路</h3>${routes.map(r => `<div class="row"><span class="swatch paint-custom" style="--item-color:${routeColor(r)}"></span><span class="clip-name" title="${esc(r.name)}">${esc(r.name)}</span></div>`).join('')}` : ''}
+        ${routes.length ? `<h3>途经本站的线路</h3>${routes.map(r => `<div class="row"><span class="swatch paint-custom" style="--item-color:${esc(routeColor(r))}"></span><span class="clip-name" title="${esc(r.name)}">${esc(r.name)}</span></div>`).join('')}` : ''}
         <div class="sep"></div>
         <button class="btn primary sm" data-act="routeFrom" data-c="${c.i}">以此为起点新建运营线路</button>`;
       box.classList.add('show');
@@ -1065,10 +1066,10 @@
     const open = ui.openDetails[group] === String(id);
     return `<div class="${className}${group === 'offer' ? ' attention' : ''}${color ? ' custom-border' : ''}"${color ? ` style="--item-color:${esc(color)}"` : ''}>
       ${leading}
-      <button class="fold-toggle" type="button" id="${key}" data-act="toggleDetail" data-group="${group}" data-id="${id}" aria-expanded="${open}" aria-controls="${key}-body">
+      <button class="fold-toggle" type="button" id="${esc(key)}" data-act="toggleDetail" data-group="${group}" data-id="${esc(id)}" aria-expanded="${open}" aria-controls="${esc(key)}-body">
         <span class="fold-summary">${summary}</span><span class="fold-chevron">${icon('down')}</span>
       </button>
-      <div class="fold-body" id="${key}-body"${open ? '' : ' hidden'}>${open ? detail() : ''}</div>
+      <div class="fold-body" id="${esc(key)}-body"${open ? '' : ' hidden'}>${open ? detail() : ''}</div>
     </div>`;
   }
 
@@ -1106,7 +1107,7 @@
       ${ui.toastDetails.length ? `<h3 id="toastDetails">提示消息</h3><div class="newslist">${ui.toastDetails.map(n =>
         `<div class="${newsClass(n)}"><b>${esc(n.title)}</b><div class="muted">${measureText(n.text)}</div></div>`).join('')}</div>` : ''}
       <h3>大事记</h3>
-      <div class="newslist">${S.news.slice(0,14).map(n => `<div class="${newsClass(n)}"><span class="d">${n.date}</span><b>${esc(n.title)}</b><div class="muted">${measureText(n.text)}</div></div>`).join('')}</div>`;
+      <div class="newslist">${S.news.slice(0,14).map(n => `<div class="${newsClass(n)}"><span class="d">${esc(n.date)}</span><b>${esc(n.title)}</b><div class="muted">${measureText(n.text)}</div></div>`).join('')}</div>`;
   }
   function drawMiniChart(){ const c = $('#miniChart'); if (!c) return; const H = G.S.history.slice(-60);
     chart(c, H.map(h => `${h.y}.${h.m}`), [{ color:financeColors.neutral, data:H.map(h => h.worth), movement:true, fill:true }]); }
@@ -1239,13 +1240,13 @@
         <div class="grid3">
           <div class="stat"><label>上月收入</label><b>${W(r.lastRev||0)}</b></div>
           <div class="stat"><label>上月运行+过轨</label><b>${W(r.lastCost||0)}</b></div>
-          ${(() => { const mg = run.length ? G.marginalOf(r.id) : null; if (!mg) return ''; return `<div class="stat" title="在这条线再加一列 ${G.trainById[mg.model].name}（同编组）后，全公司预计月净利的变化。新车自身约 ${W(mg.own)}；区段拥堵时会挤占已有列车的班次。"><label>再加一列的边际月利润</label><b class="${financialClass(mg.gain)}">${W(mg.gain)}</b></div>`; })()}
+          ${(() => { const mg = run.length ? G.marginalOf(r.id) : null; if (!mg) return ''; return `<div class="stat" title="在这条线再加一列 ${esc(G.trainById[mg.model].name)}（同编组）后，全公司预计月净利的变化。新车自身约 ${W(mg.own)}；区段拥堵时会挤占已有列车的班次。"><label>再加一列的边际月利润</label><b class="${financialClass(mg.gain)}">${W(mg.gain)}</b></div>`; })()}
           ${routeQual(r)}
         </div>
         ${svcRow(r)}
         <div class="row space-top-8"><button class="btn sm" data-act="od" data-id="${r.id}">${ui.odRoute===r.id?'收起起讫客货流表':'起讫客货流表'}</button></div>
         ${ui.odRoute===r.id ? odTable(r) : ''}
-        ${plan && plan.ok ? `<h3>区段明细（${G.trainById[sample.model].name}）</h3><div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>区段</th><th>使用轨道</th><th class="r">限速</th><th class="r">能力利用</th><th class="r">单程过轨费</th></tr>
+        ${plan && plan.ok ? `<h3>区段明细（${esc(G.trainById[sample.model].name)}）</h3><div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>区段</th><th>使用轨道</th><th class="r">限速</th><th class="r">能力利用</th><th class="r">单程过轨费</th></tr>
           ${plan.legs.map(l => `<tr><td>${C[l.from].name}—${C[l.to].name}</td><td><span class="swatch paint-custom" style="--item-color:${ownerColor(l.owner)}"></span>${trackOwnerName(l.owner,E[l.e])}</td><td class="num r">${Math.round(l.v)}</td><td class="num r">${utilTag(l.tr)}</td><td class="num r">${l.fee ? W(l.fee) : '<span class="pos">免</span>'}</td></tr>`).join('')}
           </table></div><div class="muted space-top-8">${plan.delay > 0.05 ? `拥堵晚点 +${plan.delay.toFixed(1)} 小时 · ` : ''}单程 <span class="measure">${plan.oneWay.toFixed(1)}&nbsp;小时</span> · 旅速 <span class="measure">${plan.vavg.toFixed(0)}&nbsp;km/h</span> · 每月 <span class="measure">${plan.trips.toFixed(1)}&nbsp;个单程</span></div>` : (plan ? `<div class="hint space-top-8"><span class="warning-text">${icon('warning')} ${esc(plan.why)}</span></div>` : '')}
         <div class="route-tools"><span class="muted">轨道选择</span><select data-act="routePref" data-id="${r.id}"><option value="fast" ${r.pref==='fast'?'selected':''}>自有优先 · 速度优先</option><option value="cheap" ${r.pref==='cheap'?'selected':''}>自有优先 · 费用优先</option></select>
@@ -1454,9 +1455,9 @@
     if (old.length) html += `<div class="card space-top-12 padding-8-12 type-sm"><b>车型换代</b>　车队里有 <b>${old.length}</b> 列车属于已停产或淘汰车型${oldMain.length ? `，其中 ${oldMain.length} 列仍跑干线：在干线上旧车票价打折、维修费更高` : ''}。<br><span class="dim">把旧车调到<b>支线</b>（起讫有二三线城市，或全程 <span class="measure">200 km</span> 以内）就没有票价折扣，维修费还能降 10%；也可以直接出售，或等同业来求购。</span>${(() => { const ss = [...new Set(old.map(t => { const s = G.successorOf(G.trainById[t.model]); return s ? s.name : ''; }).filter(Boolean))]; return ss.length ? `<br>同级别可换的新车：<b>${ss.map(esc).join('、')}</b>` : ''; })()}</div>`;
     const uo = filter === 'all' ? (S.usedOffers || []).filter(o => S.trains.some(t => t.id === o.tid) && o.expire > S.day) : [];
     if (uo.length) html += `<h3>同业求购</h3>${uo.map(o => { const t = S.trains.find(x => x.id === o.tid), q = G.sellQuote(t), rv = (G.RIVALS||RIVALS).find(x => x.id === o.rid);
-      return `<div class="card padding-8-12"><div class="row sb wrap gap-6"><span><b>${esc(rv ? rv.name : '同业')}</b> 求购 <b>${esc(t.name)}</b> <span class="dim">${G.trainById[t.model].name}</span></span><span class="num gold">${W(o.price)}</span></div>
+      return `<div class="card padding-8-12"><div class="row sb wrap gap-6"><span><b>${esc(rv ? rv.name : '同业')}</b> 求购 <b>${esc(t.name)}</b> <span class="dim">${esc(G.trainById[t.model].name)}</span></span><span class="num gold">${W(o.price)}</span></div>
         <p class="detail-copy type-sm">二手市场回收价 ${W(q)}，${o.price >= q ? '多卖 ' + W(o.price - q) : '少 ' + W(q - o.price)} · <span class="warning-text">还剩 ${Math.max(0, Math.ceil(o.expire - S.day))} 天</span></p>
-        <div class="row"><button class="btn sm" data-act="declineUsed" data-id="${o.id}">婉拒</button><button class="btn sm primary" data-act="acceptUsed" data-id="${o.id}">成交</button></div></div>`; }).join('')}`;
+        <div class="row"><button class="btn sm" data-act="declineUsed" data-id="${esc(o.id)}">婉拒</button><button class="btn sm primary" data-act="acceptUsed" data-id="${esc(o.id)}">成交</button></div></div>`; }).join('')}`;
     html += `<div class="fleet-list">${selection ? fleetBatchBar() : ''}<div class="flist">`;
     list.forEach(t => {
       const m = G.trainModel(t); const e = G.econ[t.id] || { plan:{ ok:false, why:'计划未生成' }, lf:0, monthly:0 };
@@ -1503,7 +1504,7 @@
       <h3>管理层</h3><div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>职位</th><th>现任</th><th>效果</th><th></th></tr>${Object.entries(G.ROLES).map(([k,r]) => { const e = (S.execs||{})[k];
         return `<tr><td><b>${r.name}</b></td><td>${e ? `${esc(e.name)} ${stars(e.lv)}<br><span class="dim type-cap">${esc(e.bg)} · 年薪 ${W(G.execSalary(e.lv, y))}</span>` : '<span class="dim">空缺</span>'}</td><td class="type-sm">${e ? r.desc(e.lv) : '—'}</td><td>${e ? `<button class="btn sm danger" data-act="fire" data-v="${k}">解聘</button>` : ''}</td></tr>`; }).join('')}</table></div>
       <h3>人才市场 <span class="dim type-sm regular">每年 1 月更新</span></h3>${(S.cands||[]).map(c => `<div class="card"><div class="row sb"><span><b>${esc(c.name)}</b> ${stars(c.lv)} <span class="tag">${G.ROLES[c.role].name}</span></span><span class="dim">${c.age} 岁</span></div>
-        <p class="detail-copy">${esc(c.bg)}。${G.ROLES[c.role].desc(c.lv)}</p><div class="row sb"><span class="dim type-sm">年薪 ${W(G.execSalary(c.lv, y))} · 签约金 ${W(G.execSalary(c.lv, y)*0.5)}</span><button class="btn sm primary" data-act="hire" data-id="${c.id}">聘请</button></div></div>`).join('') || '<div class="empty-state">暂无候选人。</div>'}
+        <p class="detail-copy">${esc(c.bg)}。${G.ROLES[c.role].desc(c.lv)}</p><div class="row sb"><span class="dim type-sm">年薪 ${W(G.execSalary(c.lv, y))} · 签约金 ${W(G.execSalary(c.lv, y)*0.5)}</span><button class="btn sm primary" data-act="hire" data-id="${esc(c.id)}">聘请</button></div></div>`).join('') || '<div class="empty-state">暂无候选人。</div>'}
       <h3>员工培训</h3><div class="row gap-6 wrap">${G.TRAIN_LV.map((t,i) => `<button class="seg ${(S.trainLv||0)===i?'on':''}" data-act="trainLv" data-v="${i}">${t.name}${t.cost ? `（${t.cost} 万/列·月）` : ''}</button>`).join('')}</div>
       <div class="dim type-cap space-top-4">每提高一级：正点率 +1 个百分点，运行成本 −3%，机车故障 −18%，行车事故 −20%。费用按列车数和物价计算。</div>
       <h3>科研与国产化</h3><div class="row gap-6 wrap align-center"><span class="muted">研发投入</span>${['不投入','营收 1%','营收 2.5%','营收 5%'].map((n,i) => `<button class="seg ${rd.lv===i?'on':''}" data-act="rdLv" data-v="${i}">${n}</button>`).join('')}</div>
@@ -1569,7 +1570,7 @@
       if (o.kind === 'jv'){ const g = G.groups[o.gi]; t = `${C[o.host].name}市 · 合资修建 ${C[g.a].name}—${C[g.b].name}`; d = `修建这条走廊时，地方政府出资 <b>${Math.round(o.sub*100)}%</b>。条件：通车后 12 个月内开行客车，否则退还出资并损失商誉。`; }
       if (o.kind === 'station'){ t = `${C[o.ci].name}市 · 请求设站`; d = `在${C[o.ci].name}开设车站时，市政府承担 <b>50%</b> 建站费用，没有附加条件。`; }
       if (o.kind === 'slow'){ t = `${C[o.ci].name}地区 · 公益慢车补贴`; d = `把一条途经${C[o.ci].name}的客运线路设为「公益慢车」（全部小站停车，票价打 65 折），地方按每列·公里 <b>${o.rate} 元</b> 给予补贴。`; }
-      return `<div class="card attention"><div class="row sb"><b>${t}</b><span class="warning-text">剩 ${Math.ceil(o.expire - S.day)} 天</span></div><p class="detail-copy">${d}</p><div class="row actions-end gap-6"><button class="btn sm" data-act="declineL" data-id="${o.id}">婉拒</button><button class="btn sm primary" data-act="acceptL" data-id="${o.id}">同意</button></div></div>`; }).join('');
+      return `<div class="card attention"><div class="row sb"><b>${t}</b><span class="warning-text">剩 ${Math.ceil(o.expire - S.day)} 天</span></div><p class="detail-copy">${d}</p><div class="row actions-end gap-6"><button class="btn sm" data-act="declineL" data-id="${esc(o.id)}">婉拒</button><button class="btn sm primary" data-act="acceptL" data-id="${esc(o.id)}">同意</button></div></div>`; }).join('');
     const jv = S.jv || []; if (jv.length) h += `<div class="type-sm space-top-8">${jv.map(j => { const g = G.groups[j.gi]; return `· 合资协议：${C[g.a].name}—${C[g.b].name}，地方出资 ${Math.round(j.sub*100)}%${j.since !== null ? `，已通车，需在 ${Math.max(0, Math.ceil((j.since + 365 - S.day)/30))} 个月内开行客车` : '，等待你开工（${Math.max(0, Math.ceil(((j.until||0) - S.day)/30))} 个月内有效）'}`; }).join('<br>')}</div>`;
     return h;
   }
@@ -1596,7 +1597,7 @@
     if (g.st === 'offer') return `<div class="card gov attention">${head}<p class="detail-copy">${esc(g.text)}</p>${kv}
       ${g.k === 'relief' ? `<p class="detail-copy">${reliefPrediction(g)}</p>` : ''}
       <p class="detail-copy type-sm">${g.k==='relief' ? '婉拒将损失商誉 1 点 · ' : ''}<span class="warning-text">剩 ${Math.max(0, Math.ceil(g.expire - S.day))} 天答复</span></p>
-      <div class="row"><button class="btn sm" ${inModal?'data-m':'data-act'}="govDec" data-id="${g.id}">婉拒</button><button class="btn sm primary" ${inModal?'data-m':'data-act'}="govAcc" data-id="${g.id}">接受任务</button></div></div>`;
+      <div class="row"><button class="btn sm" ${inModal?'data-m':'data-act'}="govDec" data-id="${esc(g.id)}">婉拒</button><button class="btn sm primary" ${inModal?'data-m':'data-act'}="govAcc" data-id="${esc(g.id)}">接受任务</button></div></div>`;
     const cur = G.govProgressNow(g), r = Math.min(1, cur / g.target), mk = nowMK();
     const left = g.to - mk + 1, started = mk >= g.from;
     const need = started && left > 0 ? Math.max(0, g.target - g.prog) / left : 0, rate = G.govMetric(g, 'plan');   // 按运行计划预计的月运量；累计进度只算实际完成
@@ -1648,7 +1649,7 @@
       : reason === 'cars' ? `车厢类型不对。请加挂 ${suited}。` : `可用运力不足或已占满。请加挂 ${suited} 或增开列车，距足量还差 ${short.toLocaleString('zh-CN')} 吨。`;
     return amount + '。' + help;
   }
-  const contractBuyButton = o => `<button class="btn sm" data-act="contractBuy" data-id="${o.id}">为此合同买车</button>`;
+  const contractBuyButton = o => `<button class="btn sm" data-act="contractBuy" data-id="${esc(o.id)}">为此合同买车</button>`;
   function contractBuyModal(o){
     const { reason, stations, msg } = G.contractForecast(o);
     if (reason === 'region'){ toast('地区尚未开放', msg, 'warn'); return; }
@@ -1669,7 +1670,7 @@
     modal(`<h1>为此合同买车</h1><p>${cRoute(o)} · ${CARGO[o.g].name}</p>
       <label class="row gap-8">机车 <select id="contract-order-model">${viable.map(({m}) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
       <div id="contract-order-quote"></div>
-      ${paperworkActions('确认订购', `data-m="contractOrder" data-id="${o.id}"`)}`);
+      ${paperworkActions('确认订购', `data-m="contractOrder" data-id="${esc(o.id)}"`)}`);
     const select = $('#contract-order-model');
     const update = () => {
       const q = G.contractTrainOption(o.id, select.value);
@@ -1701,7 +1702,7 @@
       () => `<p class="detail-copy">约 <span class="measure">${o.d}&nbsp;km</span> · 每月 <b class="measure">${(o.tons/1e4).toFixed(1)}&nbsp;万吨</b> · <span class="measure">${o.months}&nbsp;个月</span></p>
         <dl class="kv"><dt>到期奖励</dt><dd class="gain"><span class="measure">${W(o.fBonus)}</span></dd><dt>违约金/次</dt><dd class="loss"><span class="measure">${W(o.penalty)}</span></dd></dl>
         <div class="detail-copy">${cService(o)}</div>
-        <div class="row actions-end gap-6 wrap">${contractBuyButton(o)}<button class="btn sm" data-act="declineC" data-id="${o.id}">婉拒</button><button class="btn sm primary" data-act="acceptC" data-id="${o.id}">签约</button></div>`)).join('')
+        <div class="row actions-end gap-6 wrap">${contractBuyButton(o)}<button class="btn sm" data-act="declineC" data-id="${esc(o.id)}">婉拒</button><button class="btn sm primary" data-act="acceptC" data-id="${esc(o.id)}">签约</button></div>`)).join('')
       : `<div class="empty-state">暂无邀约。货主每季度末发来新的邀约。</div>`;
     html += `<h3>履行中的合同</h3>`;
     html += S.contracts.length ? S.contracts.map(o => { const forecast = G.contractForecast(o), cur = forecast.ratio;
@@ -1711,7 +1712,7 @@
         () => `<p class="detail-copy">合同货量每月 ${(o.tons/1e4).toFixed(1)}&nbsp;万吨</p>
         <div class="cbars">${o.hist.slice(-24).map(h => `<i class="progress-column paint-custom" title="${h}%" style="--bar-height:${Math.max(6, Math.min(100,h))}%;--item-color:var(--${h>=80?'green-700':'amber-700'})"></i>`).join('')}</div>
         <div class="detail-copy">${cService(o, forecast)}</div>
-        <div class="row actions-end gap-6 wrap">${contractBuyButton(o)}${G.canReleaseContract(o) ? `<button class="btn sm" data-act="contractRelease" data-id="${o.id}">免罚解约</button>` : ''}</div>`); }).join('')
+        <div class="row actions-end gap-6 wrap">${contractBuyButton(o)}${G.canReleaseContract(o) ? `<button class="btn sm" data-act="contractRelease" data-id="${esc(o.id)}">免罚解约</button>` : ''}</div>`); }).join('')
       : `<div class="empty-state">还没有签约的合同。</div>`;
     return html + localHTML();
   }
@@ -1794,21 +1795,21 @@
       const capTxt = m.use==='pax' ? `${m.cap} 人` : `${m.cap.toLocaleString()} t`;
       const needElec = G.needsElectric(m), upcoming = modelUpcoming(m, date), locked = stockLock(m);
       const retained = G.isRetained(m), soon = av && G.endingSoon(m), succ = (soon || (!av && m.end < y)) ? G.successorOf(m) : null;
-      const succHTML = succ ? `<div class="succ space-top-8 type-sm">${soon ? '推荐替代' : '接替车型'}：<b>${esc(succ.name)}</b> <span class="dim">${succ.vmax} km/h · ${succ.use==='pax' ? (G.isUnit(succ) ? succ.cap + ' 人' : succ.power.toLocaleString() + ' kW') : succ.cap.toLocaleString() + ' t'}${G.available(succ) ? ' · 在售' : ' · ' + succ.year + ' 年上市'}</span> <button class="btn sm" data-act="mfFind" data-v="${succ.id}">查看</button></div>` : '';
+      const succHTML = succ ? `<div class="succ space-top-8 type-sm">${soon ? '推荐替代' : '接替车型'}：<b>${esc(succ.name)}</b> <span class="dim">${succ.vmax} km/h · ${succ.use==='pax' ? (G.isUnit(succ) ? succ.cap + ' 人' : succ.power.toLocaleString() + ' kW') : succ.cap.toLocaleString() + ' t'}${G.available(succ) ? ' · 在售' : ' · ' + esc(succ.year) + ' 年上市'}</span> <button class="btn sm" data-act="mfFind" data-v="${succ.id}">查看</button></div>` : '';
       html += `<div class="tcard ${av?'':'na'}" id="tc_${m.id}">
-        <div class="art">${art(m.id)}<span class="flag">${m.country}</span><span class="yr">${m.year}–${m.end>=G.FAR_END?'':m.end}</span></div>
+        <div class="art">${art(m.id)}<span class="flag">${esc(m.country)}</span><span class="yr">${esc(m.year)}–${m.end>=G.FAR_END?'':esc(m.end)}</span></div>
         <div class="body">
-          <div class="row sb model-heading"><div class="model-title"><div class="model-identity"><span class="name clip-name" title="${esc(m.name)}">${esc(m.name)}</span>${av && y - m.year <= 1 ? ' <span class="tag green">新车</span>' : ''}${soon ? ` <span class="tag warning-tag" title="${m.end} 年底停止接受订购，已有车辆照常运营">${m.end === y ? '今年停产' : '即将停产 · ' + m.end}</span>` : ''}${G.isPlateauReady(m) ? ' <span class="tag green">高原</span>' : ''}${m.design ? ' <span class="tag">自主设计</span>' : ''}${retained ? ' <span class="tag green">长期保留</span>' : ''}</div>${modelName(m) ? `<span class="en clip-name" title="${esc(m.en)}">${esc(m.en)}</span>` : ''}</div><span class="tag ${m.use==='pax'?'blue':'green'}">${m.dualUse ? '客货通用' : useName[m.use]} · ${powerName(m)}</span></div>
+          <div class="row sb model-heading"><div class="model-title"><div class="model-identity"><span class="name clip-name" title="${esc(m.name)}">${esc(m.name)}</span>${av && y - m.year <= 1 ? ' <span class="tag green">新车</span>' : ''}${soon ? ` <span class="tag warning-tag" title="${esc(m.end)} 年底停止接受订购，已有车辆照常运营">${m.end === y ? '今年停产' : '即将停产 · ' + esc(m.end)}</span>` : ''}${G.isPlateauReady(m) ? ' <span class="tag green">高原</span>' : ''}${m.design ? ' <span class="tag">自主设计</span>' : ''}${retained ? ' <span class="tag green">长期保留</span>' : ''}</div>${modelName(m) ? `<span class="en clip-name" title="${esc(m.en)}">${esc(m.en)}</span>` : ''}</div><span class="tag ${m.use==='pax'?'blue':'green'}">${m.dualUse ? '客货通用' : useName[m.use]} · ${powerName(m)}</span></div>
           <div class="specs">
             <div><label>最高速度</label><b>${m.vmax} km/h</b></div>
             <div><label>功率</label><b>${m.power.toLocaleString()} kW</b></div>
             <div><label>${m.use==='pax'?'定员':'牵引定数'}</label><b>${capTxt}</b></div>
             ${vehicleScale(m)}
           </div>
-          <div class="note">${modelNote(m.note || '')}<br><span class="dim">制造：${m.maker}${needElec?' · 需电气化线路':''}${m.tilt?' · 摆式车体：普速/快速线上可提速20%':''}${m.formation ? ` · ${m.formation} 辆编组` : ''}${m.fuel==='h2'?' · 不需要电气化':''}</span>${succHTML}</div>
+          <div class="note">${modelNote(m.note || '')}<br><span class="dim">制造：${esc(m.maker)}${needElec?' · 需电气化线路':''}${m.tilt?' · 摆式车体：普速/快速线上可提速20%':''}${m.formation ? ` · ${esc(m.formation)} 辆编组` : ''}${m.fuel==='h2'?' · 不需要电气化':''}</span>${succHTML}</div>
           <div class="buyrow">
             <div class="price"><span class="num gold type-h3">${fmtY(p.total)}</span><div class="dim pbrk">${p.consist ? `<span>机车 ${W(p.loco)}</span><span>默认编组 ${p.dc.map(x => G.carById[x.id].name + '×' + x.n).join('、')} ${W(p.consist)}</span>` : '<span>固定编组</span>'}<span>${p.tariff ? '含关税 ' + pct(p.tariff) + ' · ' : ''}运行成本 ${(m.run*1.3*G.cpi(y)).toFixed(0)} 元/列·公里</span></div></div>
-            ${av ? `<div class="buyact"><select id="br_${m.id}" data-lazy="buy">${buyOptsLazy}</select><button class="btn primary sm" data-act="buy" data-m="${m.id}">购买</button></div>` : locked ? `<span class="tag">${locked.y}年${locked.m}月开放采购</span>` : `<span class="tag${upcoming ? '' : ' warning-tag'}" ${upcoming ? '' : 'title="已有车辆照常运营；想再添同款可去二手车市场"'}>${upcoming ? modelLaunch(m) + '上市' : '已停产（' + m.end + '）· 可找二手'}</span>`}
+            ${av ? `<div class="buyact"><select id="br_${m.id}" data-lazy="buy">${buyOptsLazy}</select><button class="btn primary sm" data-act="buy" data-m="${m.id}">购买</button></div>` : locked ? `<span class="tag">${locked.y}年${locked.m}月开放采购</span>` : `<span class="tag${upcoming ? '' : ' warning-tag'}" ${upcoming ? '' : 'title="已有车辆照常运营；想再添同款可去二手车市场"'}>${upcoming ? modelLaunch(m) + '上市' : '已停产（' + esc(m.end) + '）· 可找二手'}</span>`}
           </div>
         </div></div>`;
     });
@@ -1825,12 +1826,12 @@
     if (!L.length) html += '<div class="empty-state">本月没有挂牌车辆，下个月再来看看。</div>';
     L.forEach(o => { const m = G.trainById[o.model]; const succ = G.successorOf(m);
       const capTxt = m.use==='pax' ? `${m.cap} 人` : `${m.cap.toLocaleString()} t`;
-      html += `<div class="tcard"><div class="art">${art(m.id)}<span class="flag">${m.country}</span><span class="yr">车龄 ${o.age} 年</span></div><div class="body">
+      html += `<div class="tcard"><div class="art">${art(m.id)}<span class="flag">${esc(m.country)}</span><span class="yr">车龄 ${esc(o.age)} 年</span></div><div class="body">
         <div class="row sb model-heading"><div class="model-title"><div class="model-identity"><span class="name clip-name" title="${esc(m.name)}">${esc(m.name)}</span> ${eraBadge(G.modelEra(m))}${G.isPlateauReady(m) ? ' <span class="tag green">高原</span>' : ''}</div><span class="en clip-name">${modelName(m) ? esc(m.en) + ' · ' : ''}卖方 ${esc(G.sellerName(o.seller))}</span></div><span class="tag ${m.use==='pax'?'blue':'green'}">${m.dualUse ? '客货通用' : useName[m.use]} · ${powerName(m)}</span></div>
         <div class="specs"><div><label>最高速度</label><b>${m.vmax} km/h</b></div><div><label>${m.use==='pax'?'定员':'牵引定数'}</label><b>${capTxt}</b></div><div><label>距上次大修</label><b>${o.so.toFixed(1)} 年</b></div><div><label>同款新车价</label><b>${W(o.newP || o.price)}</b></div>${vehicleScale(m)}</div>
-        <div class="note">${o.cars && o.cars.length ? '随车编组：' + o.cars.map(x => (G.carById[x.id]||{name:x.id}).name + '×' + x.n).join('、') : '固定编组'}${succ ? `<br><span class="dim">同级别新车：${esc(succ.name)}${G.available(succ) ? '（在售）' : '（' + succ.year + ' 年上市）'}</span>` : ''}</div>
+        <div class="note">${o.cars && o.cars.length ? '随车编组：' + esc(o.cars.map(x => (G.carById[x.id]||{name:x.id}).name + '×' + x.n).join('、')) : '固定编组'}${succ ? `<br><span class="dim">同级别新车：${esc(succ.name)}${G.available(succ) ? '（在售）' : '（' + esc(succ.year) + ' 年上市）'}</span>` : ''}</div>
         <div class="buyrow"><div class="price"><span class="num gold type-h3">${fmtY(o.price)}</span><div class="dim pbrk"><span>约为同款新车价的 ${pct(o.price / (o.newP || o.price))}</span><span class="warning-text">还剩 ${Math.max(0, Math.ceil(o.expire - S.day))} 天下架</span></div></div>
-          <div class="buyact"><select id="bu_${o.id}" data-lazy="buy">${buyOptsLazy}</select><button class="btn primary sm" data-act="buyUsed" data-id="${o.id}">购买</button></div></div></div></div>`; });
+          <div class="buyact"><select id="bu_${esc(o.id)}" data-lazy="buy">${buyOptsLazy}</select><button class="btn primary sm" data-act="buyUsed" data-id="${esc(o.id)}">购买</button></div></div></div></div>`; });
     return html; }
   // —— 自主设计 ——
   function designHTML(){ const rd = G.rdState(), why = G.designUnlock();
@@ -1839,7 +1840,7 @@
     h += G.PLATFORMS.map(p => { const b = G.designBase(p);
       return `<div class="row sb padding-8-0 rule-below"><div><b>${p.name}</b><br><span class="dim type-sm">${b ? `参考车型：${esc(b.name)} · <span class="measure">${b.vmax} km/h</span> · <span class="measure">${b.use==='freight' ? b.cap.toLocaleString() + ' t' : (G.isUnit(b) ? b.cap + ' 人' : b.power.toLocaleString() + ' kW')}</span>` : '暂无参考车型'}</span></div><button class="btn sm" data-act="dzNew" data-v="${p.id}" ${b ? '' : 'disabled'}>设计新车</button></div>`; }).join('');
     const ds = rd.designs || [];
-    if (ds.length) h += `<div class="type-sm space-top-8 readable-lines">本公司设计：${ds.map(d => `<span class="tag space-right-4">${esc(d.name)} · ${esc(d.en)} · ${rd.done[d.research] ? '已投产' : '在研'}</span>${rd.done[d.research] ? '' : `<button class="btn sm" data-act="dzCancel" data-v="${d.research}">撤销</button> `}`).join('')}</div>`;
+    if (ds.length) h += `<div class="type-sm space-top-8 readable-lines">本公司设计：${ds.map(d => `<span class="tag space-right-4">${esc(d.name)} · ${esc(d.en)} · ${rd.done[d.research] ? '已投产' : '在研'}</span>${rd.done[d.research] ? '' : `<button class="btn sm" data-act="dzCancel" data-v="${esc(d.research)}">撤销</button> `}`).join('')}</div>`;
     return h; }
   function designModal(){ const d = ui.dz; const rd = G.rdState(); const q = G.designQuote(d.pid, { sp:d.sp, cap:d.cap, eco:d.eco }); if (!q) { closeModal(); return; }
     const p = q.p, b = q.base;
@@ -1890,7 +1891,16 @@
   function paperworkActions(label, action, cancel = 'close'){
     return `<div class="paperwork-actions"><button class="btn" data-m="${cancel}">取消</button><button class="btn primary" ${action}>${label}</button></div>`;
   }
+  let consistForecastTimer;
+  function consistForecastHTML(count, forecast){
+    const value = n => n === undefined ? '试算中…' : fmtY(n);
+    return `<div class="consist-metrics" aria-label="购车盈亏试算">
+      <div class="stat"><label>新增列车预计月净利${count > 1 ? '（合计）' : ''}</label><b class="${financialClass(forecast?.own)}">${value(forecast?.own)}</b></div>
+      <div class="stat"><label>线路月净利变化</label><b class="${financialClass(forecast?.routeGain)}">${value(forecast?.routeGain)}</b></div>
+    </div>${forecast && (forecast.own < 0 || forecast.routeGain < 0) ? `<div class="warning-text type-sm space-bottom-8">按当前运行图，${forecast.own < 0 ? '新增列车预计每月亏损。' : '增购后线路月净利预计下降。'}</div>` : ''}`;
+  }
   function updateConsistPreview(){
+    clearTimeout(consistForecastTimer);
     const d = ui.cdraft, m = G.trainById[d.mid], order = d.kind === 'order', cars = draftCars(d);
     const q = order ? G.quoteTrainOrder(d.mid, { routeId:d.routeId, count:d.count, service:d.service, cars }) : G.quoteConsist(d.tid, cars, d.service);
     const selected = cars || q.cars || G.defaultConsist(G.modelForUse(m, d.service), d.routeId);
@@ -1915,6 +1925,17 @@
     ] : [];
     $('#consist-preview').innerHTML = `${order && !unit ? `<p class="consist-summary">每列编组　${valid ? esc(carListText(selected)) : '请输入有效数量'}</p>` : ''}
       ${metrics.length ? `<div class="consist-metrics">${metrics.map(([label, value]) => `<div class="stat"><label>${label}</label><b>${value}</b></div>`).join('')}</div>` : ''}`;
+    if (order){
+      const output = $('#consist-forecast');
+      const { mid, count, service } = d;
+      const ready = routeId && q.total !== undefined;
+      output.innerHTML = ready ? consistForecastHTML(count) : '';
+      if (ready) consistForecastTimer = setTimeout(() => {
+        if (ui.cdraft !== d) return;
+        const forecast = G.routeAddForecast(routeId, mid, cars, { count, service });
+        output.innerHTML = forecast ? consistForecastHTML(count, forecast) : '';
+      }, 150);
+    }
     const cargoSummary = $('#consist-cargo');
     if (cargoSummary){
       const tags = valid ? cargoTagsForCars(selected) : '';
@@ -1946,6 +1967,7 @@
         ${order && !unit ? `<label>编组方案 <select data-cm-field="scheme" aria-label="编组方案">${[['default','默认编组'],['custom','自定编组'],['bare','只购车头']].map(([key, name]) => `<option value="${key}" ${key === d.scheme ? 'selected' : ''}>${name}</option>`).join('')}</select></label>` : ''}
       </div>` : ''}
       <div id="consist-preview"></div>
+      ${order ? '<div id="consist-forecast" aria-live="polite"></div>' : ''}
       ${custom ? `<p class="consist-help">${order ? '填写每列车的车厢数量，整批使用同一编组。' : '拆下的车厢自动入库。'}挂车优先使用库存，缺少的在售车厢会自动购入。每列最多 ${maxCars} 辆。</p>` : ''}
       ${d.service === 'freight' ? '<div id="consist-cargo" class="row wrap gap-6 space-bottom-8 type-sm" role="status"></div>' : ''}
       ${custom ? `<div class="clist">${list.map(c => {
@@ -2175,7 +2197,7 @@
     const cities = `<div class="dim type-cap margin-4-0">沿线 ${f.path.filter(c => !G.cities[c].tier || G.cities[c].tier === 1).map(c => C[c].name).join('、')}</div>`;
     if (f.st === 'bid') return `<div class="card gov attention">${head}${cities}
       <dl class="kv"><dt>经营期</dt><dd>${G.FR_YEARS} 年，享有干线客运优先经营权</dd><dt>中标好处</dt><dd>沿线城市之间客源份额 +25%，国铁过轨费减半</dd><dt>履约要求</dt><dd>每月在干线上开行不少于 ${f.minTrips} 趟旅客列车</dd><dt>年费底价</dt><dd class="num">${W(f.reserve)}元</dd><dt>我方报价</dt><dd class="num ${f.bid?'gold':''}">${f.bid ? W(f.bid) + '元/年' : '未投标'}</dd><dt>开标</dt><dd class="warning-text">${Math.max(0, Math.ceil((f.close - S.day)/30))} 个月后</dd></dl>
-      <div class="row actions-end gap-6 space-top-8 wrap">${f.bid ? `<button class="btn sm" ${A}="frBid" data-id="${f.uid}" data-v="0">撤回报价</button>` : ''}${[1, 1.25, 1.5].map(k => `<button class="seg ${Math.abs(f.bid - f.reserve*k) < 1 ? 'on' : ''}" ${A}="frBid" data-id="${f.uid}" data-v="${k}">报价 ${k === 1 ? '底价' : '×' + k}</button>`).join('')}</div>
+      <div class="row actions-end gap-6 space-top-8 wrap">${f.bid ? `<button class="btn sm" ${A}="frBid" data-id="${esc(f.uid)}" data-v="0">撤回报价</button>` : ''}${[1, 1.25, 1.5].map(k => `<button class="seg ${Math.abs(f.bid - f.reserve*k) < 1 ? 'on' : ''}" ${A}="frBid" data-id="${esc(f.uid)}" data-v="${k}">报价 ${k === 1 ? '底价' : '×' + k}</button>`).join('')}</div>
       <div class="dim type-cap space-top-4">报价越高越容易中标；商誉高也有加分。同业公司也会参与竞标。</div></div>`;
     if (f.st === 'held') { const me = f.holder === 'P', left = Math.max(0, Math.ceil((f.until - S.day)/365*10)/10);
       const n = me ? (f.lastTrips !== undefined ? f.lastTrips : G.frTrips(f)) : 0, r = me ? Math.min(1, n / f.minTrips) : 0;
@@ -2254,7 +2276,7 @@
   function ovCard(o){ const S = G.S, x = (S.overseas || []).find(q => q.id === o.id), q = G.ovQuote(o.id);
     let body = '';
     if (!x) body = `<dl class="kv"><dt>规模</dt><dd><span class="measure">${o.km} km</span> · <span class="measure">${o.v} km/h</span></dd><dt>总投资</dt><dd class="num">${W(q.cost)}元</dd><dt>工期</dt><dd>${Math.round(o.months/12)} 年</dd><dt>运营收益</dt><dd class="gain">约 <span class="measure">${W(q.yearly)}元/年</span>，共 <span class="measure">20&nbsp;年</span>（静态回收约 <span class="measure">${q.payback.toFixed(1)}&nbsp;年</span>）</dd><dt>现金节奏</dt><dd>约 3 个月开标；中标后 ${Math.round(o.months/12)} 年内每月投入约 <span class="measure">${fmtY(q.cost / o.months)}</span>，通车后才有收益${q.endsAfter2020 ? '；通车将晚于 2020 年计分期，可继续自由经营收取' : ''}</dd><dt>投标费用</dt><dd><span class="measure">${W(q.fee)}元</span></dd><dt>中标把握</dt><dd>约 ${pct(q.winP)}</dd></dl>
-      ${q.why.length ? `<div class="warning-text type-sm space-top-4">${q.why.map(measureText).join('；')}</div>` : ''}<div class="row actions-end space-top-8"><button class="btn sm ${q.ok?'primary':''}" data-act="ovBid" data-id="${o.id}" ${q.ok?'':'disabled'}>参与投标</button></div>`;
+      ${q.why.length ? `<div class="warning-text type-sm space-top-4">${q.why.map(measureText).join('；')}</div>` : ''}<div class="row actions-end space-top-8"><button class="btn sm ${q.ok?'primary':''}" data-act="ovBid" data-id="${esc(o.id)}" ${q.ok?'':'disabled'}>参与投标</button></div>`;
     else if (x.st === 'bid') body = `<p class="detail-copy"><span class="tag">已投标</span> <span class="warning-text">约 ${Math.max(0, Math.ceil((x.at - S.day)/30))} 个月后公布结果</span></p>`;
     else if (x.st === 'lost') body = `<p class="detail-copy"><span class="tag">落标</span> 业主国选择了其他方案</p>`;
     else if (x.st === 'build') { const r = x.paid / x.cost; body = `<div class="region"><span>已投资</span><div class="bar"><i class="progress-fill" style="--fill:${r*100}%"></i></div><span class="num r">${pct(r)}</span></div><p class="detail-copy">${W(x.paid)} / ${W(x.cost)}元 · 预计 ${Math.max(0, Math.ceil((x.done - S.day)/30))} 个月后通车</p>`; }
@@ -2363,7 +2385,7 @@
       case 'od': { const id = +b.dataset.id; ui.odRoute = ui.odRoute === id ? null : id; renderPanel(true); break; }
       case 'station': { const r = G.buildStation(+b.dataset.c, +b.dataset.lv); if (!r.ok) toast('无法开站', r.msg, 'bad'); else toast('车站开工', `${C[+b.dataset.c].name}站开始施工。`, 'good'); renderInspector(); renderPanel(true); break; }
       case 'skip': { G.toggleSkip(+b.dataset.id, +b.dataset.c); renderPanel(true); break; }
-      case 'buildGrp': { if (b.dataset.loan) G.borrow(+b.dataset.loan); const r = G.buildGroup(+b.dataset.g, +b.dataset.c, !!ui.bElec); if (!r.ok) toast('无法开工', r.msg, 'bad'); else toast('整段开工', '缺少所选用途线路的区段同时开工。', 'good'), snd('build'); renderPanel(true); renderInspector(); break; }
+      case 'buildGrp': { const r = G.buildGroup(+b.dataset.g, +b.dataset.c, !!ui.bElec, +(b.dataset.loan ?? 0)); if (!r.ok) toast('无法开工', r.msg, 'bad'); else toast('整段开工', '缺少所选用途线路的区段同时开工。', 'good'), snd('build'); renderTop(); renderPanel(true); renderInspector(); break; }
       case 'newRoute': startRoute(); break;
       case 'selEdge': selectEdge(+b.dataset.e); break;
       case 'eastProject': openEastProject(b.dataset.id); break;
@@ -2387,7 +2409,7 @@
         startRoute(path[0]); ui.draft = path; renderRouteBar();
         break;
       }
-      case 'build': { if (b.dataset.loan) G.borrow(+b.dataset.loan); const r = G.buildTrack(+b.dataset.e, +b.dataset.c, !!ui.bElec); if (!r.ok) toast('无法开工', r.msg, 'bad'); else toast('开工建设', '工程已启动，可在建设页查看工期。', 'good'), snd('build'); renderPanel(true); renderInspector(); break; }
+      case 'build': { const r = G.buildTrack(+b.dataset.e, +b.dataset.c, !!ui.bElec, +(b.dataset.loan ?? 0)); if (!r.ok) toast('无法开工', r.msg, 'bad'); else toast('开工建设', '工程已启动，可在建设页查看工期。', 'good'), snd('build'); renderTop(); renderPanel(true); renderInspector(); break; }
       case 'upgrade': { const r = G.upgradeTrack(+b.dataset.tr, +b.dataset.c, true); if (!r.ok) toast('无法改造', r.msg, 'bad'); renderPanel(true); break; }
       case 'selRoute': { const id = +b.dataset.id; ui.selRoute = ui.selRoute === id ? null : id; renderPanel(true); break; }
       case 'delRoute': { const id = +b.dataset.id; if (ui.confirm === 'r'+id){ G.deleteRoute(id); ui.confirm = null; if (ui.selRoute===id) ui.selRoute = null; } else { ui.confirm = 'r'+id; setTimeout(() => { if (ui.confirm==='r'+id){ ui.confirm = null; renderPanel(true); } }, 3000); } renderPanel(true); break; }
@@ -2544,10 +2566,10 @@
   const snd = (n, k) => { if (window.Sfx) Sfx.play(n, k); };
   const disasterNews = new Set(HIST_EVENTS.filter(event => event.block).map(event => `时事 · ${event.title}`));
   function isWarningNews(title){
-    return disasterNews.has(title) || /^(机车故障|行车事故|资金预警|自动贷款|合同违约|任务未完成|经营权考核|工程资金不足|剧本失败)/.test(title);
+    return disasterNews.has(title) || /^(机车故障|行车事故|资金预警|资不抵债预警|月结异常|自动贷款|合同违约|任务未完成|经营权考核|工程资金不足|剧本失败)/.test(title);
   }
   function newsClass({kind, title}){
-    return `n ${kind}${isWarningNews(title) ? ' warning-news' : ''}`;
+    return `n ${esc(kind || 'info')}${isWarningNews(title) ? ' warning-news' : ''}`;
   }
   const liveToasts = new Set();
   ui.toastDetails = [];
@@ -2616,6 +2638,7 @@
     }
   }
   function modal(html, wide){
+    clearTimeout(consistForecastTimer);
     const box = $('#modalBox');
     box.className = 'box' + (wide ? ' wide' : '');
     box.innerHTML = html;
@@ -2625,7 +2648,7 @@
     if (last?.matches('.row:has(button)')) last.classList.add('modal-actions');
     fitKeyValues(box); applyMetricUnits(box);
   }
-  function closeModal(){ $('#modal').classList.remove('show'); ui.modalOpen = false; if (guideAfterPolicy) queueMicrotask(maybeStartGuide); }
+  function closeModal(){ clearTimeout(consistForecastTimer); $('#modal').classList.remove('show'); ui.modalOpen = false; if (guideAfterPolicy) queueMicrotask(maybeStartGuide); }
   $('#modal').addEventListener('click', e => {
     const dz = e.target.closest('[data-dz]');
     if (dz && !dz.disabled && ui.dz){ const k = dz.dataset.dz; const nm = $('#dzName'); if (nm) ui.dz.name = nm.value;
@@ -2681,7 +2704,11 @@
     if (k === 'continue'){ if (G.load('auto')) { afterLoad(); closeModal(); setSpeed(0); } else toast('无法继续', G.lastLoadErr || '自动存档无法读取', 'bad'); }
     if (k === 'load') saveModal(true);
     if (k === 'sv'){ const sl = b.dataset.slot; if (G.hasSave(sl) && ui.confirm !== 'sv'+sl){ ui.confirm = 'sv'+sl; saveModal(false); return; } ui.confirm = null;
-      try { G.save(sl); toast('已存档', SLOTNAME(sl) + ' 保存成功。', 'good'); } catch(err) { toast('存档失败', '浏览器存储空间不足，可以删除旧存档或导出到文件。', 'bad'); } saveModal(false); }
+      try {
+        if (G.save(sl)) toast('已存档', SLOTNAME(sl) + ' 保存成功。', 'good');
+        else toast('存档失败', '当前局面数据异常，无法存档，请读取最近的自动存档', 'bad');
+      } catch(err) { toast('存档失败', '浏览器存储空间不足，可以删除旧存档或导出到文件。', 'bad'); }
+      saveModal(false); }
     if (k === 'ld'){ const sl = b.dataset.slot; if (G.load(sl)) { afterLoad(); closeModal(); setSpeed(0); toast('读档成功', '已读取' + SLOTNAME(sl) + '。', 'good'); showPolicyQueue(); } else toast('无法读取', G.lastLoadErr || '存档已损坏。', 'bad'); }
     if (k === 'delsv'){ const sl = b.dataset.slot; if (ui.confirm === 'del'+sl){ G.deleteSave(sl); ui.confirm = null; } else ui.confirm = 'del'+sl; saveModal(ui.saveFromStart); }
     if (k === 'exp') exportFile();
@@ -2759,7 +2786,7 @@
   });
   function contractReleaseModal(o){
     modal(`<h1>运输合同免罚解约</h1><p>${esc(o.shipper)}的${CARGO[o.g].name}合同进入第二个月时预计运量为零。你可在本月解除这份合同，免付违约金。</p>
-      <div class="row actions-end gap-8 wrap"><button class="btn" data-m="close">继续履约</button><button class="btn primary" data-m="contractRelease" data-id="${o.id}">确认免罚解约</button></div>`);
+      <div class="row actions-end gap-8 wrap"><button class="btn" data-m="close">继续履约</button><button class="btn primary" data-m="contractRelease" data-id="${esc(o.id)}">确认免罚解约</button></div>`);
   }
   let popupQueue = [];
   function showPolicyQueue(){
@@ -2798,10 +2825,10 @@
     else if (p.type === 'franch'){ const f = (G.S.franch||[]).find(x => x.uid === p.uid); if (!f || f.st !== 'bid') { showPolicyQueue(); return; } setSpeed(0); modal(`<div class="stamp">招标公告 · 干线经营权</div>${frCard(f, true)}<div class="row actions-end space-top-8"><button class="btn" data-m="resume">暂不投标</button></div>`); }
     else if (p.type === 'franchWin'){ const f = (G.S.franch||[]).find(x => x.uid === p.uid); setSpeed(0); modal(`<div class="stamp">中标通知</div><h1>${f ? esc(f.name) : '干线经营权'} 中标</h1><p>${f ? `本公司以每年 <b>${W(f.fee)}元</b> 中标，取得 ${C[f.a].name}—${C[f.b].name} 干线客运的 ${G.FR_YEARS} 年优先经营权。沿线城市之间的客源份额提高 25%，本公司旅客列车在该干线上的国铁过轨费减半。<br><br>履约要求：每月在干线上开行不少于 <b>${f.minTrips}</b> 趟旅客列车（中标后有 6 个月准备期），连续 3 次不达标将被收回经营权。` : ''}</p><div class="row actions-end gap-8"><button class="btn" data-m="toProj">查看项目</button><button class="btn primary" data-m="resume">继续经营</button></div>`); }
     else if (p.type === 'franchLose'){ toast('未能中标', `${p.name} 拿下了干线经营权。`, 'bad'); showPolicyQueue(); }
-    else if (p.type === 'newModels'){ setSpeed(0); const T = G.trainById, mini = id => { const m = T[id]; return `<div class="nm"><span class="thumb">${art(id, 's')}</span><div><b>${m.name}</b> <span class="dim">${m.country} · ${useName[m.use]}</span><br><span class="dim type-cap">${m.vmax} km/h · ${m.use==='pax' ? m.cap + ' 人' : m.cap.toLocaleString() + ' t'} · ${W(G.trainPrice(m).total)}</span></div></div>`; };
+    else if (p.type === 'newModels'){ setSpeed(0); const T = G.trainById, mini = id => { const m = T[id]; return `<div class="nm"><span class="thumb">${art(id, 's')}</span><div><b>${esc(m.name)}</b> <span class="dim">${esc(m.country)} · ${useName[m.use]}</span><br><span class="dim type-cap">${m.vmax} km/h · ${m.use==='pax' ? m.cap + ' 人' : m.cap.toLocaleString() + ' t'} · ${W(G.trainPrice(m).total)}</span></div></div>`; };
       modal(`<div class="stamp">${p.y} 年${p.m ? ' ' + p.m + ' 月' : ''} · 车辆市场</div><h1>${p.nw.length ? '新车上市' : '车型换代'}</h1>${p.nw.length ? `<p>${p.m ? '本月' : '今年'}有 ${p.nw.length} 款新车型开始接受订购。</p><div class="nmgrid">${p.nw.map(mini).join('')}</div>` : ''}
-        ${p.ended.length ? `<p class="space-top-12"><b>停止生产：</b>${p.ended.map(id => { const s = G.successorOf(T[id]); return T[id].name + (s ? `（可换 ${s.name}）` : ''); }).join('、')}。已有车辆照常运营，但在干线上票价略降、维修费略涨，转卖价格也会走低。</p>` : ''}
-        ${p.obs.length ? `<p><b>列为淘汰车型：</b>${p.obs.map(id => T[id].name).join('、')}。在干线上旅客不愿乘坐、配件也难找，建议调到支线运营或出售。</p>` : ''}
+        ${p.ended.length ? `<p class="space-top-12"><b>停止生产：</b>${p.ended.map(id => { const s = G.successorOf(T[id]); return esc(T[id].name) + (s ? `（可换 ${esc(s.name)}）` : ''); }).join('、')}。已有车辆照常运营，但在干线上票价略降、维修费略涨，转卖价格也会走低。</p>` : ''}
+        ${p.obs.length ? `<p><b>列为淘汰车型：</b>${p.obs.map(id => esc(T[id].name)).join('、')}。在干线上旅客不愿乘坐、配件也难找，建议调到支线运营或出售。</p>` : ''}
         <div class="row actions-end gap-8 space-top-8">${p.ended.length || p.obs.length ? '<button class="btn" data-m="toFleet">查看车队</button>' : ''}${p.nw.length ? '<button class="btn" data-m="toMarket">去购车</button>' : ''}<button class="btn primary" data-m="resume">继续经营</button></div>`); }
     else if (p.type === 'eastProjectError'){
       setSpeed(0);
@@ -2812,7 +2839,15 @@
     else if (p.type === 'ovWin'){ const o = G.OVERSEAS.find(x => x.id === p.id); setSpeed(0); modal(`<div class="stamp">海外中标</div><h1>${o.name} 中标</h1><p>${o.desc}本公司方案在国际竞标中胜出，即日起按月投入建设资金，建成后获得 20 年运营权。</p><div class="row actions-end"><button class="btn primary" data-m="resume">继续经营</button></div>`); }
     else if (p.type === 'ovLose'){ const o = G.OVERSEAS.find(x => x.id === p.id); toast('海外落标', `${o.name}：业主国选择了其他方案。`, 'bad'); showPolicyQueue(); }
     else if (p.type === 'ovDone'){ const o = G.OVERSEAS.find(x => x.id === p.id); setSpeed(0); modal(`<div class="stamp">海外项目通车</div><h1>${o.name} 建成通车</h1><p>中国标准的铁路在海外建成运营。今后 20 年，项目运营收益将按月计入公司营收。</p><div class="row actions-end"><button class="btn primary" data-m="resume">继续经营</button></div>`); }
-    else if (p.type === 'over'){ setSpeed(0); modal(`<h1>公司破产清算</h1><p>连续三个月资不抵债且无法获得新的银行贷款，${esc(G.S.company)} 进入破产清算程序。</p><div class="row actions-end"><button class="btn primary" data-m="tostart">重新开始</button></div>`); }
+    else if (p.type === 'settlementError'){
+      setSpeed(0);
+      modal(`<h1>月结异常 · 已暂停</h1><p>${esc(p.msg)}</p><div class="row actions-end"><button class="btn primary" data-m="load">读取存档</button></div>`);
+    }
+    else if (p.type === 'over'){
+      setSpeed(0);
+      const reason = p.reason === 'netWorth' ? '净资产连续 12 个月为负' : '连续三个月现金为负且授信无法补足缺口';
+      modal(`<h1>公司破产清算</h1><p>${reason}，${esc(G.S.company)} 进入破产清算程序。</p><div class="row actions-end"><button class="btn primary" data-m="tostart">重新开始</button></div>`);
+    }
     else if (p.type === 'end'){ setSpeed(0); const S = G.S; modal(`<h1>2020 · 三十五年回望</h1><p>${esc(S.company)} 从 1985 年的一纸试点许可出发，最终点亮 ${Object.keys(S.litEver).length} 座城市，累计运送旅客 ${(S.lifetime.pax/1e8).toFixed(2)} 亿人次、货物 ${(S.lifetime.tons/1e8).toFixed(2)} 亿吨，净资产 ${W(G.netWorth())}元。</p><p>${p.score ? `自由经营得分 <b class="gold">${p.score}</b>，已记入排行榜。` : ''}你可以继续经营下去。</p><div class="row actions-end"><button class="btn primary" data-m="resume">继续经营</button></div>`); }
   }
   function gameCredits(){
@@ -2872,7 +2907,7 @@
   function boardModal(){
     const B = G.board(); const groups = {}; B.forEach(e => (groups[e.title] = groups[e.title] || []).push(e));
     modal(`<h1>排行榜</h1><p class="muted">记录保存在本机浏览器中。剧本按达成目标时的剩余年限、净资产、商誉和点亮城市计分；自由经营在 2021 年 1 月结算。</p>
-      ${Object.keys(groups).length ? Object.entries(groups).map(([t, L]) => `<h3>${esc(t)}</h3><div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>#</th><th>公司</th><th class="r">得分</th><th class="r">达成年份</th><th class="r">净资产</th><th class="r">日期</th></tr>${L.slice(0,10).map((e,i) => `<tr><td class="num">${i+1}</td><td class="name-cell"><span class="clip-name" title="${esc(e.company)}">${esc(e.company)}</span></td><td class="num r gold">${e.score}</td><td class="num r">${e.y}</td><td class="num r">${W(e.worth)}</td><td class="num r dim">${e.date}</td></tr>`).join('')}</table></div>`).join('') : '<div class="empty-state">还没有记录。完成一个剧本或者经营到 2020 年底就能上榜。</div>'}
+      ${Object.keys(groups).length ? Object.entries(groups).map(([t, L]) => `<h3>${esc(t)}</h3><div class="table-scroll" tabindex="0" role="region" aria-label="数据表"><table class="t"><tr><th>#</th><th>公司</th><th class="r">得分</th><th class="r">达成年份</th><th class="r">净资产</th><th class="r">日期</th></tr>${L.slice(0,10).map((e,i) => `<tr><td class="num">${i+1}</td><td class="name-cell"><span class="clip-name" title="${esc(e.company)}">${esc(e.company)}</span></td><td class="num r gold">${esc(e.score)}</td><td class="num r">${esc(e.y)}</td><td class="num r">${W(e.worth)}</td><td class="num r dim">${esc(e.date)}</td></tr>`).join('')}</table></div>`).join('') : '<div class="empty-state">还没有记录。完成一个剧本或者经营到 2020 年底就能上榜。</div>'}
       <div class="row actions-end space-top-12">${G.S ? '<button class="btn" data-m="close">关闭</button>' : ''}<button class="btn" data-m="back">返回开始界面</button></div>`, true); }
   function scnBox(){ const S = G.S; const sc = G.scenario(); if (!sc) return ''; const p = G.scnProgress(); const y = G.ym(S.day).y;
     return `<div class="card space-bottom-12 stamp-border"><div class="row sb"><b>剧本 · ${sc.title}</b><span class="tag ${S.scn.done ? 'green' : 'warning-tag'}">${S.scn.done ? `${S.scn.done} 年完成` : S.scn.failed ? '已超期' : `剩 ${Math.max(0, sc.until - y + 1)} 年`}</span></div>
@@ -2923,7 +2958,7 @@
     modal(`<h1>存档管理</h1><div class="muted space-bottom-8">存档保存在本机浏览器里。换设备或清理浏览器前，可以把进度导出成文件备份。</div>
       <div class="slots">${list.map(x => { const m = x.meta;
         return `<div class="slot ${x.has ? '' : 'empty'}"><div class="sl-desc"><div class="sl-name"><b>${SLOTNAME(x.slot)}</b>${x.slot==='auto' ? '<span class="dim">每月自动保存</span>' : ''}</div>
-          <div class="sl-info">${x.has ? (m ? `<b title="${esc(m.company)}">${esc(m.company)}</b> · <span class="measure">${m.date}</span>${m.scn ? ' · ' + esc(m.scn) : ''}<br><span class="dim">净资产 ${W(m.worth)} · 点亮 ${m.lit} 城 · 保存于 ${fmtAt(m.at)}</span>` : '<span class="dim">旧版存档</span>') : '<span class="dim">空</span>'}</div></div>
+          <div class="sl-info">${x.has ? (m ? `<b title="${esc(m.company)}">${esc(m.company)}</b> · <span class="measure">${esc(m.date)}</span>${m.scn ? ' · ' + esc(m.scn) : ''}<br><span class="dim">净资产 ${W(m.worth)} · 点亮 ${esc(m.lit)} 城 · 保存于 ${fmtAt(m.at)}</span>` : '<span class="dim">旧版存档</span>') : '<span class="dim">空</span>'}</div></div>
           <div class="sl-btns">${!fromStart && x.slot !== 'auto' ? `<button class="btn sm" data-m="sv" data-slot="${x.slot}">${x.has ? (ui.confirm==='sv'+x.slot ? '确认覆盖' : '覆盖') : '保存'}</button>` : ''}${x.has && x.slot !== 'auto' ? `<button class="btn sm danger ${ui.confirm==='del'+x.slot ? 'is-confirming' : ''}" data-m="delsv" data-slot="${x.slot}">${ui.confirm==='del'+x.slot ? '确认删除' : '删除'}</button>` : ''}${x.has ? `<button class="btn sm ${ui.confirm==='del'+x.slot ? '' : 'primary'}" data-m="ld" data-slot="${x.slot}">读取</button>` : ''}</div></div>`; }).join('')}</div>
       <div class="row justify-between space-top-12 gap-8 wrap"><span class="row gap-6">${fromStart ? '' : '<button class="btn" data-m="exp">导出当前进度</button>'}<button class="btn" data-m="imp">从文件导入</button></span>
       <button class="btn" data-m="${fromStart ? 'back' : 'resume'}">${fromStart ? '返回' : '回到游戏'}</button></div>`, true);
@@ -2944,7 +2979,7 @@
     ui.lastEvt = G.events[G.events.length - 1]?.at || 0;
   }
   function afterLoad(){ guideAfterPolicy = null; liveToasts.clear(); ui.toastDetails = []; renderToasts(); if (window.Tutorial && Tutorial.active()) Tutorial.stop(false); ui.selCity = ui.selEdge = ui.selRoute = ui.odRoute = ui.confirm = null; ui.openDetails = {}; ui.fleetFilter = 'all'; ui.fleetSelection = null; ui.retainPick = null; ui.cdraft = null; ui.mode = 'view'; ui.draft = []; ui.newsTop = G.S.news[0]; ui.sig = ''; clearTrainFloaters(); renderTabs(); renderPanel(true); renderInspector(); renderRouteBar(); renderTop(); renderTicker(); popupQueue = G.popups(); }
-  function renderTicker(){ const S = G.S; $('#tickerItems').innerHTML = S.news.slice(0,8).map(n => `<span><b>${n.date}</b> ${esc(n.title)} — ${esc(n.text)}</span>`).join(''); }
+  function renderTicker(){ const S = G.S; $('#tickerItems').innerHTML = S.news.slice(0,8).map(n => `<span><b>${esc(n.date)}</b> ${esc(n.title)} — ${esc(n.text)}</span>`).join(''); }
 
   // ---------------- 主循环 ----------------
   let last = performance.now(), tAcc = 0, monthlyRender = null;
@@ -2959,7 +2994,7 @@
       catch(err){ console.error(err); setSpeed(0); toast('模拟出错，已暂停', String(err && err.message || err) + '。可以先存档或导出，再继续。', 'bad'); }
     }
     if (S){
-      const ps = G.popups(); if (ps.length){ popupQueue.push(...ps); showPolicyQueue(); }
+      const ps = G.popups(); if (ps.length){ if (ps[0].type === 'settlementError') popupQueue.unshift(...ps); else popupQueue.push(...ps); showPolicyQueue(); }
       // 弹窗打开时游戏暂停，地图只需保留当前帧。
       if (!ui.modalOpen || !ui.mapDrawn) { drawMap(now); ui.mapDrawn = true; }
       if (lastYM !== S.lastYM && monthlyRender !== S){

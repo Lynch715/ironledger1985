@@ -309,6 +309,7 @@ const Game = (() => {
 
   function newGame(company){
     flushAutoSave();
+    failedSettlement = null;
     registerDesigns(null);
     S = {
       v: 2, mapVer: 4, company: company || '华夏铁道实业', day: 0, cash: 1.5e8, debt: 0,
@@ -316,7 +317,7 @@ const Game = (() => {
       unlock: { P1:true }, policies: [], stateEvents: [], tracks: [], routes: [], trains: [], eastFirst:{},
       rivals: RIVALS.map(r => ({ id:r.id, cash: 8e7, active: r.from <= 1985, built: 0, value: 0 })),
       history: [], month: blankMonth(), news: [], imports: { y:1985, n:0 }, carDepot:{}, feeMul: 1.0, nid: 1,
-      lit: {}, litEver: {}, achievements: {}, stations: {}, boost: {}, cityLv: {}, reports: [], evSeen: {}, rep: 50, sigY: 0, contracts: [], offers: [], bonds: [], ipo: null, negMonths: 0, over: false, lastYM: '1985-1', speed: 1,
+      lit: {}, litEver: {}, achievements: {}, stations: {}, boost: {}, cityLv: {}, reports: [], evSeen: {}, rep: 50, sigY: 0, contracts: [], offers: [], bonds: [], ipo: null, negMonths: 0, negWorthMonths: 0, over: false, lastYM: '1985-1', speed: 1,
       lifetime: { pax:0, tons:0, rev:0, trips:0 }
     };
     edges.forEach(e => { if (e.line && !e.east && !e.legacyEast) seedTrack(e); });
@@ -886,7 +887,9 @@ const Game = (() => {
 
   // ---------- 主循环 ----------
   const events = []; // 供界面显示的浮动收入
+  let failedSettlement = null;
   function tick(hours){
+    if (S && S === failedSettlement) return false;
     if (!S || S.over) return;
     const prevDay = Math.floor(S.day);
     let nextDay = S.day + hours / 24;
@@ -937,7 +940,7 @@ const Game = (() => {
         if (events.length > 60) events.shift();
       }
     });
-    if (dayChanged) dailyCheck();
+    if (dayChanged && dailyCheck() === false) return false;
   }
   let simulating = false; // 剧本历史推演期间：不写存档、不弹窗
   function dailyCheck(){
@@ -945,7 +948,9 @@ const Game = (() => {
     // 先结算上个月（此时月初到期的竣工、交付、开站等尚未生效，不会被计入上月）
     { const t = ym(S.day); const key = t.y + '-' + t.m;
       if (key !== S.lastYM){
-        const prev = S.lastYM; S.lastYM = key; monthEnd(prev); changed = rolled = true;
+        const prev = S.lastYM; S.lastYM = key;
+        if (monthEnd(prev) === false) return false;
+        changed = rolled = true;
         recompute();
         autoSave(true);
       }
@@ -978,6 +983,14 @@ const Game = (() => {
     const opened = startWaitingContracts();
     if (changed) recompute();
     if ((checkContractRelease() || opened) && rolled) autoSave(true);
+  }
+  function pauseSettlement(){
+    const fields = [!fin(S.cash) && '现金', !fin(S.debt) && '银行负债'].filter(Boolean).join('、');
+    const msg = `${fields}数据异常，已保留最近一次正常的自动存档。`;
+    failedSettlement = S;
+    log('月结异常 · 已暂停', msg, 'bad');
+    pendingPopups.unshift({ type:'settlementError', msg });
+    return false;
   }
   function monthEnd(prevKey){
     const [py, pm] = prevKey.split('-').map(Number);
@@ -1015,6 +1028,7 @@ const Game = (() => {
     S.offers = (S.offers||[]).filter(o => o.expire > S.day);
     S.rep += (50 - S.rep) * 0.012;
     const rdSpend = rdMonth(py, rev - m.feeIn); S.cash -= rdSpend; m.rd = rdSpend;
+    if (!fin(S.cash) || !fin(S.debt)) return pauseSettlement();
     const opex = m.run + m.fees + (m.frFee||0) + m.maint + m.trackMaint + m.interest + (m.staff||0) + m.rd + (m.jvRefund||0);
     const H = { y:py, m:pm, overseas:m.overseas||0, staff:m.staff||0, rd:m.rd||0, biz:m.biz||0, rent:m.rent||0, subsidy:m.subsidy||0, contract:m.contract||0, rep:S.rep, price:S.ipo ? S.ipo.price : 0, pax:m.pax, freight:m.freight, feeIn:m.feeIn, run:m.run, fees:m.fees, maint:m.maint, trackMaint:m.trackMaint, interest:m.interest,
       rev, opex, net: rev - opex, frFee:m.frFee||0, capex: m.build + m.buy - m.sell, cash0:S.cash0 === undefined ? null : S.cash0, cash:S.cash, debt:S.debt, worth:0, paxN:m.paxN, tons:m.tons, lit:Object.keys(S.lit).length, trips:m.trips, cargo:Object.assign({}, m.cargo) };
@@ -1029,11 +1043,18 @@ const Game = (() => {
     if (S.cash < 0) {
       const need = Math.ceil(-S.cash / 1e6) * 1e6, room = Math.max(0, creditLimit() - S.debt), amt = Math.min(need, Math.floor(room / 1e6) * 1e6);
       if (amt > 0) { autoLoan = amt; S.debt += amt; S.cash += amt; m.fin.loanIn = (m.fin.loanIn || 0) + amt; log('自动贷款', `现金不足，自动向银行借款 ${fmtW(amt)}元。`, 'warn'); }
-      if (S.cash < 0) { S.negMonths++; log('资金预警', `公司现金为负且授信额度已用尽（第 ${S.negMonths}/3 个月）。请出售资产或削减开支！`, 'bad'); if (S.negMonths >= 3) { S.over = true; pendingPopups.push({ type:'over' }); } }
+      if (S.cash < 0) { S.negMonths++; log('资金预警', `公司现金为负且授信额度已用尽（第 ${S.negMonths}/3 个月）。请出售资产或削减开支！`, 'bad'); }
       else S.negMonths = 0;
     } else S.negMonths = 0;
+    if (!fin(S.cash) || !fin(S.debt)) return pauseSettlement();
     // 月报记录派息与自动融资之后的期末余额，并保留现金流桥接
     H.fin = Object.assign({}, m.fin); H.cash = S.cash; H.debt = S.debt; H.worth = netWorth(); S.cash0 = S.cash;
+    S.negWorthMonths = H.worth < 0 ? S.negWorthMonths + 1 : 0;
+    if (S.negWorthMonths >= 6) log('资不抵债预警', `公司净资产连续 ${S.negWorthMonths}/12 个月为负。请恢复盈利并改善资产负债状况。`, 'bad');
+    if (S.negMonths >= 3 || S.negWorthMonths >= 12){
+      S.over = true;
+      pendingPopups.push({ type:'over', reason:S.negWorthMonths >= 12 ? 'netWorth' : 'cash' });
+    }
     if (pm === 12 && S.reports && S.reports.length && S.reports[S.reports.length - 1].y === py) { const R = S.reports[S.reports.length - 1]; R.cash = S.cash; R.debt = S.debt; R.worth = H.worth; if (R.fin && autoLoan) R.fin.loanIn = (R.fin.loanIn || 0) + autoLoan; }
     S.month = blankMonth();
     // 新年
@@ -1058,7 +1079,7 @@ const Game = (() => {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cloneSaveState(item)]));
   }
   function autoSave(defer = false){
-    if (simulating || EAST_PROJECTS.some(sp => S.supers?.[sp.id]?.st === 'paused')) return;
+    if (simulating || S === failedSettlement || EAST_PROJECTS.some(sp => S.supers?.[sp.id]?.st === 'paused')) return;
     if (!defer){ commitAutoSave(S, saveMeta); return; }
     // 在原来的存档时点保留结算快照；空闲回调期间游戏可能已走到下一个日结。
     S.saveVer = SAVE_VER;
@@ -1355,10 +1376,14 @@ const Game = (() => {
     ds.forEach(d => { if (d && typeof d.id === 'string' && /^DZ\d+$/.test(d.id) && !trainById[d.id] && fin(d.vmax) && fin(d.price) && fin(d.cap) && fin(d.power) && fin(d.run)) { d.design = true; TRAINS.push(d); trainById[d.id] = d; } }); }
   function overseasValue(){ return (S.overseas || []).reduce((a, x) => a + (x.st === 'build' ? x.paid : x.st === 'run' ? x.cost * Math.max(0, (x.until - S.day) / (20 * 365)) : 0), 0); }
   function netWorth(){ return S.cash - S.debt - (S.bonds||[]).reduce((a,b) => a + b.amt, 0) + assets() + overseasValue(); }
-  function creditLimit(){ const y = ym(S.day).y; return ((1.0e8 * cpi(y) * S.mods.credit) + assets() * 0.45) * repMul(); }
+  function creditLimit(){
+    const y = ym(S.day).y;
+    const base = netWorth() < 0 ? 0 : 1.0e8 * cpi(y) * S.mods.credit;
+    return (base + assets() * 0.45) * repMul();
+  }
   const finAdd = (k, v) => { const f = S.month.fin || (S.month.fin = {}); f[k] = (f[k] || 0) + v; };
-  function borrow(amt){ amt = Math.min(amt, creditLimit() - S.debt); if (amt <= 0) return false; S.debt += amt; S.cash += amt; finAdd('loanIn', amt); return true; }
-  function repay(amt){ amt = Math.min(amt, S.debt, Math.max(0, S.cash)); if (amt <= 0) return false; S.debt -= amt; S.cash -= amt; finAdd('loanOut', amt); return true; }
+  function borrow(amt){ if (!fin(amt) || amt <= 0) return false; amt = Math.min(amt, creditLimit() - S.debt); if (!fin(amt) || amt <= 0) return false; S.debt += amt; S.cash += amt; finAdd('loanIn', amt); return true; }
+  function repay(amt){ if (!fin(amt) || amt <= 0) return false; amt = Math.min(amt, S.debt, Math.max(0, S.cash)); if (!fin(amt) || amt <= 0) return false; S.debt -= amt; S.cash -= amt; finAdd('loanOut', amt); return true; }
 
   // ---------- 玩家操作 ----------
   function buildQuote(e, cls, elec){
@@ -1374,6 +1399,7 @@ const Game = (() => {
   function canBuildClass(cls){ return !!S.unlock[TRACK_CLASSES[cls].unlock]; }
   function buildTrackBlock(e, cls){
     if (!e) return '找不到该走廊';
+    if (!TRACK_CLASSES[cls]) return '线路等级无效';
     if (e.legacyEast) return '半岛改走经新义州、开城、大田和大邱的联运走廊';
     if (e.east && e.sup) return lockText(e) || '请在项目页立项和查看进度';
     if (e.sup && !S.tracks.some(t => t.e === e.i && t.status === 'ok')) return '超级工程通车后可增建并行线路';
@@ -1384,12 +1410,24 @@ const Game = (() => {
     if (ownTrackFor(e.i, v)) return `该区段已建或在建自有${isHighSpeed(v) ? '高速客运专线' : '客货共用线'}`;
     return '';
   }
-  function buildTrack(eid, cls, elec){
+  // 工程和实需资金均已核对，只有足以开工时才入账。
+  function fundConstruction(cost, loan){
+    if (!fin(cost) || !fin(S.cash)) return '建设资金数据异常';
+    if (S.cash >= cost) return '';
+    if (!fin(loan) || loan < 0) return '借款金额无效';
+    if (!loan) return '现金不足';
+    const need = Math.ceil((cost - S.cash) / 1e6) * 1e6;
+    const amt = Math.min(loan, need, creditLimit() - S.debt);
+    if (amt <= 0 || S.cash + amt < cost || !borrow(amt)) return '现金与可用授信不足';
+    return '';
+  }
+  function buildTrack(eid, cls, elec, loan = 0){
     const e = edges[eid]; const msg = buildTrackBlock(e, cls);
     if (msg) return { ok:false, msg };
     if (!canBuildClass(cls)) return { ok:false, msg:'该等级尚未获得政策许可' };
     const q = buildQuote(e, cls, elec);
-    if (S.cash < q.cost) return { ok:false, msg:'现金不足' };
+    const funding = fundConstruction(q.cost, loan);
+    if (funding) return { ok:false, msg:funding };
     S.cash -= q.cost; S.month.build += q.cost;
     S.tracks.push({ id:S.nid++, e:eid, owner:'P', v:q.v, elec:q.elec, status:'build', done:S.day + q.months*30, cost:q.cost, built:S.day });
     { const j = (S.jv || []).find(o => o.gi === e.grp); if (j) j.paid = (j.paid || 0) + q.gross * j.sub; }
@@ -1405,11 +1443,17 @@ const Game = (() => {
     if (segs.length > 1) months = Math.ceil(months * 1.15);
     return { segs, cost, months, km, v };
   }
-  function buildGroup(gi, cls, elec){
+  function buildGroup(gi, cls, elec, loan = 0){
+    if (!TRACK_CLASSES[cls]) return { ok:false, msg:'线路等级无效' };
     { const g = groups[gi]; if (!g) return { ok:false, msg:'找不到该走廊' }; const bad = g.edges.map(i => edges[i]).find(e => e.legacyEast || edgeLock(e) || (e.regionalLineOnly ? cls >= 2 : e.passengerOnly && cls < 2)); if (bad) return { ok:false, msg:buildTrackBlock(bad, cls) }; }
     if (!canBuildClass(cls)) return { ok:false, msg:'该等级尚未获得政策许可' };
     const q = groupQuote(gi, cls, elec); if (!q.segs.length) return { ok:false, msg:'该走廊各区段均已建或在建所选用途的线路' };
-    if (S.cash < q.cost) return { ok:false, msg:'现金不足' };
+    for (const i of q.segs){
+      const msg = buildTrackBlock(edges[i], cls);
+      if (msg) return { ok:false, msg };
+    }
+    const funding = fundConstruction(q.cost, loan);
+    if (funding) return { ok:false, msg:funding };
     if (cls >= 2) elec = true;
     { const j = (S.jv || []).find(o => o.gi === gi); if (j) q.segs.forEach(i => j.paid = (j.paid || 0) + buildQuote(edges[i], cls, elec).gross * j.sub); }
     q.segs.forEach(i => { const c = buildQuote(edges[i], cls, elec).cost; S.tracks.push({ id:S.nid++, e:i, owner:'P', v:q.v, elec:!!elec, status:'build', done:S.day + q.months*30, cost:c, built:S.day }); });
@@ -1982,7 +2026,7 @@ const Game = (() => {
     simulating = true;   // 历史推演：不写自动存档、不记排行
     try { while (ym(S.day).y < sc.year) tick(24 * 5); } finally { simulating = false; }
     pendingPopups = pendingPopups.filter(p => p.type === 'policy').slice(-3);
-    S.cash = sc.cash; S.debt = 0; S.bonds = []; S.month = blankMonth(); S.cash0 = sc.cash; S.history = []; S.reports = []; S.news = []; S.lifetime = { pax:0, tons:0, rev:0, trips:0 }; S.achievements = {}; S.negMonths = 0;
+    S.cash = sc.cash; S.debt = 0; S.bonds = []; S.month = blankMonth(); S.cash0 = sc.cash; S.history = []; S.reports = []; S.news = []; S.lifetime = { pax:0, tons:0, rev:0, trips:0 }; S.achievements = {}; S.negMonths = 0; S.negWorthMonths = 0;
     S.scn = { id, start:S.day, done:false, failed:false };
     log('剧本 · ' + sc.title, sc.brief + ' 目标：' + sc.goal + `，期限 ${sc.until} 年底。`, 'policy');
     pendingPopups.push({ type:'scnStart', sc });
@@ -2330,8 +2374,9 @@ const Game = (() => {
   function bondRate(){ const y = ym(S.day).y; return Math.max(0.02, rate(y) - 0.005 - 0.002 * exLv('cfo') + (50 - S.rep) * 0.0004); }
   function bondRoom(){ return Math.max(0, netWorth() * 0.3 - S.bonds.reduce((s, b) => s + b.amt, 0)); }
   function issueBond(amt){
+    if (!fin(amt) || amt <= 0) return { ok:false, msg:'发债金额无效' };
     const y = ym(S.day).y; if (y < 1993) return { ok:false, msg:'1993 年起才允许企业发行债券' };
-    amt = Math.min(amt, bondRoom()); if (amt < 1e6) return { ok:false, msg:'发债额度不足（上限为净资产的 30%）' };
+    amt = Math.min(amt, bondRoom()); if (!fin(amt) || amt < 1e6) return { ok:false, msg:'发债额度不足（上限为净资产的 30%）' };
     const b = { id:S.nid++, amt, rate:bondRate(), due:S.day + 5 * 365, y };
     S.bonds.push(b); S.cash += amt * 0.99; finAdd('bondIn', amt * 0.99);
     log('发行企业债', `发行 5 年期企业债 ${fmtW(amt)}元，票面利率 ${(b.rate*100).toFixed(2)}%。`, 'info');
@@ -2468,7 +2513,11 @@ const Game = (() => {
   const SAVE_VER = 12;
   function saveMeta(){ const t = ym(S.day); return { company:S.company, date:`${t.y}年${t.m}月`, worth:netWorth(), lit:Object.keys(S.lit || {}).length, scn:S.scn ? (SCENARIOS.find(x => x.id === S.scn.id) || {}).title || null : null, at:Date.now() }; }
   function metas(){ try { return JSON.parse(localStorage.getItem('tdcq2_meta') || '{}'); } catch(e) { return {}; } }
-  function save(slot){ S.saveVer = SAVE_VER; return writeSave(slot || 'manual', S, saveMeta); }
+  function save(slot){
+    if (!fin(S.cash) || !fin(S.debt)) return false;
+    S.saveVer = SAVE_VER;
+    return writeSave(slot || 'manual', S, saveMeta);
+  }
   function writeSave(slot, state, meta){ localStorage.setItem('tdcq2_save_' + slot, JSON.stringify(state));
     // 先写内容，再写摘要；摘要写失败时读档界面会从内容重建
     try { const m = metas(); m[slot] = meta(); localStorage.setItem('tdcq2_meta', JSON.stringify(m)); } catch(e) {} return true; }
@@ -2478,7 +2527,8 @@ const Game = (() => {
   const ARR = () => [], OBJ = () => ({});
   const STATE_DEF = { lifetime:() => ({ pax:0, tons:0, rev:0, trips:0 }), imports:null, lit:OBJ, litEver:OBJ, achievements:OBJ, boost:OBJ, cityLv:OBJ, reports:ARR, evSeen:OBJ,
     offers:ARR, contracts:ARR, bonds:ARR, policies:ARR, stateEvents:ARR, unlock:OBJ, stations:OBJ, serial:OBJ, wars:ARR, gov:ARR, depots:ARR, supers:OBJ, franch:ARR, overseas:ARR,
-    locals:ARR, jv:ARR, usedOffers:ARR, usedMarket:ARR, cands:ARR, execs:OBJ, biz:OBJ, bizCost:OBJ, land:OBJ, stSub:OBJ, slowSub:OBJ, cityTrips:OBJ, carDepot:OBJ, eastFirst:OBJ };
+    locals:ARR, jv:ARR, usedOffers:ARR, usedMarket:ARR, cands:ARR, execs:OBJ, biz:OBJ, bizCost:OBJ, land:OBJ, stSub:OBJ, slowSub:OBJ, cityTrips:OBJ, carDepot:OBJ, eastFirst:OBJ,
+    negWorthMonths:() => 0 };
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   function validateState(st, ver){ try { return validateState0(st, ver); } catch(e) { return ['存档结构异常：' + (e && e.message || e)]; } }
   function validateState0(st, ver){
@@ -2496,12 +2546,16 @@ const Game = (() => {
     if (st.month?.contractLoads != null && (!isObj(st.month.contractLoads)
       || Object.values(st.month.contractLoads).some(v => !fin(v) || v < 0))) add('当月合同承运量无效');
     if (!fin(st.nid)) add('编号计数 nid 无效');
-    if (typeof st.company !== 'string') add('公司名 company 无效');
+    if (typeof st.company !== 'string' || !st.company.trim() || [...st.company].length > 24) add('公司名 company 须为 1–24 个字符');
     if (st.rep !== undefined && !fin(st.rep)) add('商誉 rep 无效');
     ['tracks','trains','routes','rivals','history','news'].forEach(k => { if (!Array.isArray(st[k])) add(`${k} 不是列表`); });
+    if (Array.isArray(st.news)) st.news.forEach((item, i) => {
+      for (const k of ['date','title','text']) if (typeof item?.[k] !== 'string') add(`news[${i}].${k} 须为字符串`);
+    });
     Object.entries(STATE_DEF).forEach(([k, d]) => { const v = st[k]; if (v === undefined || v === null) return;
       if (k === 'imports') { if (!isObj(v) || !fin(v.y) || !fin(v.n)) add('进口额度 imports 无效'); return; }
       if (k === 'lifetime') { if (!isObj(v) || ['pax','tons','rev','trips'].some(q => !fin(v[q]))) add('累计统计 lifetime 无效'); return; }
+      if (k === 'negWorthMonths') { if (!Number.isSafeInteger(v) || v < 0) add('资不抵债月数 negWorthMonths 无效'); return; }
       const want = d() ; if (Array.isArray(want) ? !Array.isArray(v) : !isObj(v)) add(`${k} 类型错误`); });
     if (st.ipo !== undefined && st.ipo !== null && (!isObj(st.ipo) || ['shares','pub','price'].some(q => !fin(st.ipo[q])) || !Array.isArray(st.ipo.hist))) add('上市信息 ipo 无效');
     if (st.scn !== undefined && st.scn !== null && (!isObj(st.scn) || !SCENARIOS.some(x => x.id === st.scn.id))) add('剧本信息 scn 无效');
@@ -2657,6 +2711,7 @@ const Game = (() => {
     const old = S;
     try { S = migrate(st); fixUp(); if (!fin(netWorth())) throw new Error('净资产计算异常'); }
     catch(e) { S = old; registerDesigns(S); if (S) { try { recompute(); } catch(_) {} } return { ok:false, msg:'存档内容损坏：' + (e && e.message || e) }; }
+    failedSettlement = null;
     return { ok:true };
   }
   let lastLoadErr = '';
@@ -2916,24 +2971,42 @@ const Game = (() => {
     const q = quoteTrainOrder(model.id,{ routeId:route?.id, service:use, cars });
     return { ...q, ok:q.ok && plan.ok, msg:plan.ok ? q.msg : plan.why, def:service, model, service:use, cars, stops, route, plan };
   }
+  function routeAddForecast(routeId, modelId, cars, options = {}){
+    const route = S.routes.find(r => r.id === routeId);
+    if (!route) return null;
+    const q = quoteTrainOrder(modelId, { ...options, cars, routeId });
+    if (!fin(q.total)) return null;
+    return simulateAddForecast(q, route);
+  }
   function eastServiceForecast(q){
     if (!q.plan?.ok || !fin(q.total)) return null;
+    return simulateAddForecast(q, q.route, { name:q.def.name, stops:q.stops, pref:'fast' });
+  }
+  function simulateAddForecast(q, route, newRoute){
     const current = S;
     const caches = { econ, pairInfo, cityPax, trackUtil, depotCover, stateTime, sAdj, MF, blocked, freightStopPairs };
-    const monthly = () => S.trains.reduce((sum, t) => sum + (t.status === 'run' && econ[t.id]?.plan.ok ? econ[t.id].monthly : 0), 0);
-    const year = ym(S.day).y, before = monthly(), staffBefore = staffCost(year);
+    const monthly = routeId => S.trains.reduce((sum, t) => sum + (
+      (routeId === undefined || t.route === routeId) && t.status === 'run' && econ[t.id]?.plan.ok ? econ[t.id].monthly : 0), 0);
+    const year = ym(S.day).y, before = monthly(), beforeRoute = route ? monthly(route.id) : 0, staffBefore = staffCost(year);
     try {
-      S = JSON.parse(JSON.stringify(current));
-      const route = q.route || { id:S.nid++, name:q.def.name, stops:q.stops, pref:'fast' };
-      if (!q.route) S.routes.push(route);
-      const id = S.nid++;
+      S = cloneSaveState(current);
+      const routeId = route ? route.id : S.nid++;
+      if (!route) S.routes.push({ ...newRoute, id:routeId });
       const price = q.loco + Object.values(q.basis).reduce((sum, value) => sum + value, 0);
-      S.trains.push({ id, name:q.model.name, model:q.model.id, status:'run', route:route.id, service:q.service,
-        cars:q.cars, price, bought:S.day, ovh:S.day, year, phase:0 });
+      const added = Array.from({ length:q.count }, () => ({
+        id:S.nid++, name:q.model.name, model:q.model.id, status:'run', route:routeId, service:q.service,
+        cars:q.cars, price, bought:S.day, ovh:S.day, year, phase:0
+      }));
+      S.trains.push(...added);
       recompute();
-      if (!econ[id]?.plan.ok) return null;
+      if (added.some(t => !econ[t.id]?.plan.ok)) return null;
       const training = staffCost(year) - staffBefore;
-      return { gain:monthly() - before - training, own:econ[id].monthly - training, training };
+      return {
+        gain:monthly() - before - training,
+        routeGain:monthly(routeId) - beforeRoute - training,
+        own:added.reduce((sum, t) => sum + econ[t.id].monthly, 0) - training,
+        training
+      };
     } finally {
       S = current;
       ({ econ, pairInfo, cityPax, trackUtil, depotCover, stateTime, sAdj, MF, blocked, freightStopPairs } = caches);
@@ -3117,9 +3190,12 @@ const Game = (() => {
     S.franch.push(f);
     log('干线招标 · ' + f.name, `铁路主管部门公开招标 ${cities[f.a].name}—${cities[f.b].name}（${km} km）国铁干线的客运经营权，中标者取得该干线 ${FR_YEARS} 年的客运优先经营权（沿线客源份额 +25%、过轨费减半，其他公司仍可开行但客源被分流）。年度经营权费底价 ${fmtW(reserve)}元，投标需冻结 20% 保证金，75 天后开标。`, 'policy');
     pendingPopups.push({ type:'franch', uid:f.uid }); }
-  function frBid(uid, mul){ const f = (S.franch || []).find(x => x.uid === uid); if (!f || f.st !== 'bid' || S.day >= f.close) return { ok:false, msg:'招标已截止' };
+  function frBid(uid, mul){
+    if (!fin(mul) || mul < 0) return { ok:false, msg:'投标倍率无效' };
+    const f = (S.franch || []).find(x => x.uid === uid); if (!f || f.st !== 'bid' || S.day >= f.close) return { ok:false, msg:'招标已截止' };
     const refund = () => { if (f.dep) { S.cash += f.dep; S.month.fin.depOut = (S.month.fin.depOut || 0) - f.dep; f.dep = 0; } };
-    if (mul <= 0) { refund(); f.bid = 0; return { ok:true }; } const fee = f.reserve * mul, dep = fee * 0.2;
+    if (mul === 0) { refund(); f.bid = 0; return { ok:true }; } const fee = f.reserve * mul, dep = fee * 0.2;
+    if (!fin(fee)) return { ok:false, msg:'投标金额无效' };
     if (S.cash + (f.dep || 0) < dep) return { ok:false, msg:`投标保证金（年费的 20%）需要 ${fmtW(dep)}元` };
     refund(); S.cash -= dep; f.dep = dep; S.month.fin.depOut = (S.month.fin.depOut || 0) + dep;
     f.bid = fee; log('投标', `已就「${f.name}」报价每年 ${fmtW(fee)}元，冻结保证金 ${fmtW(dep)}元（开标后退还）。`, 'info'); return { ok:true }; }
@@ -3201,7 +3277,7 @@ const Game = (() => {
     modelEra, ERA, isBranch, trainOnBranch, eraOf, eraFare, eraMaint, sellQuote, quoteTrainSale, sellTrains, acceptUsed, declineUsed, routeKm,
     overhaulIssue, overhaulDays, quoteTrainOverhaul, overhaulTrains,
     MAX_ORDER, quoteTrainOrder, buyTrains, carDepotValue, quoteDepotTrade, tradeDepotCars, quoteHeadReplacement, replaceHead,
-    SUPER, EAST_PROJECTS, EAST_SERVICES, superQuote, startSuper, eastLinkReady, eastRunPath, eastServiceQuote, eastServiceForecast, buyEastService, trackGauge, passengerOnly, countryOf, cityStory, borderHours, FRANCHISE, FR_YEARS, frBid, frTrips, frOf, OVERSEAS, ovQuote, ovBid, hsrKm, ensureT6,
+    SUPER, EAST_PROJECTS, EAST_SERVICES, superQuote, startSuper, eastLinkReady, eastRunPath, eastServiceQuote, eastServiceForecast, routeAddForecast, buyEastService, trackGauge, passengerOnly, countryOf, cityStory, borderHours, FRANCHISE, FR_YEARS, frBid, frTrips, frOf, OVERSEAS, ovQuote, ovBid, hsrKm, ensureT6,
     GRADES, gradeOf, setGrade, sleeperFrac, DEPOT_LV, depotsOf, depotQuote, buildDepot, depotCandidates, nearDepot, get depotCover(){ return depotCover; }, cityKm,
     save, load, hasSave, listSaves, deleteSave, exportSave, importSave, SLOTS, maintOf, log: (a,b,c) => log(a,b,c),
     validateState, marginalOf, govForecast, reliefForecast, hsrRunKm, nightWin, superPaid, get lastLoadErr(){ return lastLoadErr; }, get autoSaveErr(){ return autoSaveErr; }, get autoSaveAt(){ return autoSaveAt; },
