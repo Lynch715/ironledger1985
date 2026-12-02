@@ -137,6 +137,8 @@
   let ctx = mainCtx;   // 绘图目标：平时是地图画布，缓存静态图层时临时切到离屏画布
   let DPR = canvasDpr();
   const view = { s: 18, ox: 0, oy: 0 };
+  const MAP_MIN_SCALE = 4, MAP_DETAIL_SCALE = 72, MAP_MAX_SCALE = 900;
+  const clampMapScale = scale => Math.max(MAP_MIN_SCALE, Math.min(MAP_MAX_SCALE, scale));
   const COS = Math.cos(35 * Math.PI/180);
   const wx = lon => (lon - 104) * COS, wy = lat => -(lat - 35);
   const sx = lon => wx(lon) * view.s + view.ox, sy = lat => wy(lat) * view.s + view.oy;
@@ -149,12 +151,12 @@
     const { x0, x1, y0, y1 } = fitBounds;
     tickerHeight = $('#ticker').offsetHeight;
     view.s = fitScale(width,height); view.ox = width/2 - (x0+x1)/2*view.s; view.oy = (height-tickerHeight)/2 - (y0+y1)/2*view.s; }
-  function focusMap(points){
+  function focusMap(points, minScale = MAP_MIN_SCALE){
     if (mobile.matches) setSheet(0);
     const x = points.map(c => wx(c.lon)), y = points.map(c => wy(c.lat));
     const x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
     const { width, height } = cv.getBoundingClientRect();
-    view.s = Math.max(4, Math.min(72, (width - 36) / (x1 - x0 + 2.5), (height - 88) / (y1 - y0 + 2.5)));
+    view.s = clampMapScale(Math.max(minScale, Math.min((width - 36) / (x1 - x0 + 2.5), (height - 88) / (y1 - y0 + 2.5))));
     view.ox = width / 2 - (x0 + x1) / 2 * view.s;
     view.oy = (height + 22) / 2 - (y0 + y1) / 2 * view.s;
   }
@@ -226,6 +228,7 @@
   function labelKey(w, h, litKey){ const S = G.S;
     return [w, h, DPR, view.s, view.ox, view.oy, ui.layers.labels ? 1 : 0, ui.selCity, ui.mode, ui.draft.join('-'), litKey,
       Object.keys(S.stations).map(c => c + ':' + G.stationLv(+c)).join(','), S.lastYM, P.font].join('|'); }
+  const litCityKey = () => Object.keys(G.S.lit).filter(i => G.S.lit[i]).join(',');
   // 视角连续变化（拖动、缩放）时直接画到地图上；停下来的那一帧再写进缓存，之后每帧只贴图
   function cachedLayer(name, key, w, h, draw){
     const st = layerSt[name], lc = layerCv[name], now = performance.now();
@@ -266,7 +269,7 @@
     ctx.clearRect(0,0,w,h);
     // 六边形地形底图：先读浏览器里的缓存图，没有再现场生成
     if (!terr){ if (terrState === 'init') startTerrain(); if (!terr){ ctx.fillStyle = P.water; ctx.fillRect(0,0,w,h); return; } }
-    const litKey = Object.keys(S.lit).filter(i => S.lit[i]).join(',');
+    const litKey = litCityKey();
     tIdx = buildTrackIdx();
     try {
       cachedLayer('base', baseKey(w, h, litKey), w, h, () => drawBase(w, h));
@@ -278,6 +281,13 @@
     ctx.fillStyle = P.water; ctx.fillRect(0,0,w,h);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     drawTerrain(w, h);
+    if (view.s > 2 * MAP_DETAIL_SCALE){
+      // 深度放大时淡化被拉大的底图纹理，保留海陆轮廓。
+      ctx.globalAlpha = Math.min(0.6, (view.s - 2 * MAP_DETAIL_SCALE) / MAP_MAX_SCALE);
+      ctx.fillStyle = themeColor('paper-1');
+      ctx.fillRect(0,0,w,h);
+      ctx.globalAlpha = 1;
+    }
     drawCityGlows(w, h);
     // 地名（分层：按缩放显示，纸色描边）
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -416,8 +426,8 @@
         : c.pop0 >= 100 || view.s > 26))));
     const priority = m => m.selected ? 0 : m.lit ? 1 : draft.has(m.c.i) ? 2 : m.c.tier === 1 ? 3 : 4;
     candidates.sort((a,b) => priority(a) - priority(b) || Number(!!a.c.abroad) - Number(!!b.c.abroad) || b.pop - a.pop);
-    // 未开站的二三线方框仍绘在地图上，标签层可从上方经过。
-    const obstacles = markers.filter(m => m.c.tier === 1 || m.lit || m.open);
+    // 近景中，地名也避开未开站的方框，便于单独点选。
+    const obstacles = view.s > MAP_DETAIL_SCALE ? markers : markers.filter(m => m.c.tier === 1 || m.lit || m.open);
     mainCtx.save();
     mainCtx.textAlign = 'center'; mainCtx.textBaseline = 'middle';
     const favored = candidates.filter(m => m.selected || m.lit);
@@ -436,7 +446,7 @@
       if (compactBoxes.length > favoredBoxes.length) favoredBoxes = compactBoxes;
     }
     boxes.push(...favoredBoxes);
-    const hasUnlabeledLit = favoredBoxes.filter(b => b.lit).length < Object.values(S.lit).filter(Boolean).length;
+    const hasUnlabeledLit = view.s < 18 && favoredBoxes.filter(b => b.lit).length < favored.filter(m => m.lit).length;
     for (const m of candidates){
       if (m.selected || m.lit || (m.c.abroad && hasUnlabeledLit)) continue;
       const label = findCityLabel(m,obstacles,boxes,controls,w,h,false);
@@ -447,7 +457,7 @@
   }
   const localLabelSlides = [0,2,-2,4,-4,6,-6,8,-8,10,-10,12,-12,14,-14,16,-16,18,-18,20,-20];
   function findCityLabel(m,obstacles,placed,controls,w,h,compact){
-    const size = m.c.tier > 1 ? 11 : m.c.pop0 >= 300 ? 13 : 12;
+    const size = (m.c.tier > 1 ? 11 : m.c.pop0 >= 300 ? 13 : 12) + (view.s > MAP_DETAIL_SCALE ? 1 : 0);
     const sizes = m.selected ? [size,10,9] : compact ? [10] : [size,10];
     for (const px of sizes){
       let best = null, bestDistance = 30**2;
@@ -661,7 +671,7 @@
   cv.addEventListener('touchmove', e => { e.preventDefault(); if (!tch) return; const p = tpts(e);
     if (tch.mode === 'pan' && p.length === 1){ const dx = p[0].x-tch.x, dy = p[0].y-tch.y; if (Math.abs(dx)+Math.abs(dy) > 8) tch.moved = true; if (tch.moved){ view.ox = tch.ox + dx; view.oy = tch.oy + dy; } }
     else if (tch.mode === 'pinch' && p.length >= 2){ const r = cv.getBoundingClientRect(); const d = Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y); const mx = (p[0].x+p[1].x)/2 - r.left, my = (p[0].y+p[1].y)/2 - r.top;
-      const ns = Math.max(4, Math.min(72, tch.s * d / Math.max(10, tch.d))); const k = ns / tch.s;
+      const ns = clampMapScale(tch.s * d / Math.max(10, tch.d)); const k = ns / tch.s;
       view.s = ns; view.ox = mx - (tch.mx - tch.ox)*k; view.oy = my - (tch.my - tch.oy)*k; } }, { passive:false });
   cv.addEventListener('touchend', e => { e.preventDefault(); if (!tch) return;
     if (tch.mode === 'pan' && !tch.moved && !e.touches.length) mapClick({ clientX:tch.x, clientY:tch.y, target:cv });
@@ -736,15 +746,36 @@
   top.querySelector('.topbtns').addEventListener('click', () => setMenu(false));
   ui.setSheet = setSheet; ui.sheet = () => sheet;
   cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 1/1.15); }, { passive:false });
-  function zoomAt(px, py, k){ const ns = Math.max(4, Math.min(72, view.s * k)); k = ns / view.s; view.ox = px - (px - view.ox)*k; view.oy = py - (py - view.oy)*k; view.s = ns; }
-  document.querySelectorAll('#zoom button').forEach(b => b.onclick = () => { const z = +b.dataset.z; const r = cv.getBoundingClientRect(); if (!z) fit(); else zoomAt(r.width*.65, r.height*(mobile.matches ? .32 : .5), z); });
+  function zoomAt(px, py, factor){
+    const scale = clampMapScale(view.s * factor);
+    const k = scale / view.s;
+    view.ox = px - (px - view.ox)*k;
+    view.oy = py - (py - view.oy)*k;
+    view.s = scale;
+  }
+  document.querySelectorAll('#zoom button').forEach(b => b.onclick = () => {
+    const z = +b.dataset.z;
+    const { width, height } = cv.getBoundingClientRect();
+    if (!z) fit(); else zoomAt(width/2, (height + 22)/2, z);
+  });
   function hit(mx, my){
-    const TT = matchMedia('(pointer:coarse)').matches; let best = null, bd = TT ? 24 : 14;
-    C.forEach(c => { const d = Math.hypot(sx(c.lon)-mx, sy(c.lat)-my); if (d < bd){ bd = d; best = { city:c.i }; } });
-    if (best) return best;
-    let be = null, bed = TT ? 14 : 7;
+    const coarse = matchMedia('(pointer:coarse)').matches;
+    const detail = view.s > MAP_DETAIL_SCALE;
+    let city = null, bd = coarse ? 24 : 14;
+    for (const c of C){
+      const distance = Math.hypot(sx(c.lon)-mx, sy(c.lat)-my);
+      if (distance < bd){ bd = distance; city = c; }
+    }
+    const nearest = city && { city:city.i };
+    if (nearest && (!detail || bd <= markerRadius(city, G.ym(G.S.day).y) + (coarse ? 6 : 3))) return nearest;
+    if (detail && currentLabelLayout?.key === labelKey(cv.width/DPR, cv.height/DPR, litCityKey())){
+      const label = currentLabelLayout.boxes.find(b => distanceToBoxSq(mx,my,b) === 0);
+      if (label) return { city:label.c.i };
+    }
+    if (ui.mode === 'route') return nearest;
+    let be = null, bed = coarse ? 14 : 7;
     E.forEach(e => { if (!visibleEdge(e, edgeTracks(e))) return; const a = C[e.a], b = C[e.b]; const d = segDist(mx,my,sx(a.lon),sy(a.lat),sx(b.lon),sy(b.lat)); if (d < bed){ bed = d; be = { edge:e.i }; } });
-    return be;
+    return be || nearest;
   }
   function segDist(px,py,x1,y1,x2,y2){ const dx=x2-x1, dy=y2-y1; const t = Math.max(0, Math.min(1, ((px-x1)*dx+(py-y1)*dy)/(dx*dx+dy*dy))); return Math.hypot(px-(x1+t*dx), py-(y1+t*dy)); }
   function selectEdge(eid){
@@ -916,6 +947,7 @@
       const routes = S.routes.filter(r => r.stops.includes(c.i));
       box.innerHTML = `<button class="x" data-close aria-label="关闭详情">${icon('close')}</button>
         <h2>${c.name} ${S.lit[c.i] ? '<span class="tag gold">已点亮</span>' : '<span class="tag">未点亮</span>'} ${tag ? `<span class="tag blue">${tag}</span>`:''}</h2>
+        <button class="btn sm space-bottom-8" data-act="zoomCity" data-c="${c.i}">放大本站附近</button>
         <div class="grid3">
           <div class="stat"><label>市区人口</label><b>${pop.toFixed(0)}</b><small>&nbsp;万</small></div>
           <div class="stat"><label>货运指数</label><b>${G.freightOf(c, y).toFixed(1)}</b></div>
@@ -2310,6 +2342,11 @@
         break;
       }
       case 'routeFrom': startRoute(+b.dataset.c); break;
+      case 'zoomCity':
+        selectCity(null);
+        focusMap([C[+b.dataset.c]], Math.max(view.s, 600));
+        $('#zoom button[data-z="1.25"]').focus({ preventScroll:true });
+        break;
       case 'repY': ui.repY = +b.dataset.y; renderPanel(true); break;
       case 'od': { const id = +b.dataset.id; ui.odRoute = ui.odRoute === id ? null : id; renderPanel(true); break; }
       case 'station': { const r = G.buildStation(+b.dataset.c, +b.dataset.lv); if (!r.ok) toast('无法开站', r.msg, 'bad'); else toast('车站开工', `${C[+b.dataset.c].name}站开始施工。`, 'good'); renderInspector(); renderPanel(true); break; }
@@ -2848,7 +2885,7 @@
       <li>在大城市修建机务段（城市详情或「车队」页），半径范围内的本公司列车就近检修：可用率更高、维修费更低、大修停运更短。每座机务段有检修容量。</li></ul>
       <h3>车型换代</h3><ul><li>新车型一般于每年 1 月上市，高原内电双源复兴号于 2021 年 6 月上市。车型停产后仍可运营；停产超过 8 年列为淘汰车型。</li><li>旧型车在干线上票价打折、维修费上涨，但在<b>支线</b>（起讫有二三线城市，或全程 200 km 以内）上没有影响，维修还更省。旧车也可以出售，或者卖给前来求购的同业。</li></ul>
       <h3>重大项目</h3><ul><li>1998 年起可竞标国铁干线客运优先经营权，有效期为 ${G.FR_YEARS} 年，需履行开行承诺。</li><li>后期可以投资跨海大桥、海底隧道、川藏铁路等超级工程，或到海外投标修建高铁，获取长期收益。</li></ul>
-      <h3>操作</h3><ul><li>拖拽平移、滚轮缩放地图；空格暂停；1–4 切换速度；Esc 取消。</li><li>手机上单指拖动地图、双指缩放，轻点城市或走廊查看详情；拖动面板顶部的横条，或点右侧按钮，可切换地图与面板的大小。</li><li>每月自动存档。「存档」里有 5 个存档位，还可以把进度导出成文件、在别的设备上导入。</li></ul>
+      <h3>操作</h3><ul><li>拖拽平移、滚轮缩放地图；空格暂停；1–4 切换速度；Esc 取消。</li><li>手机上单指拖动地图、双指缩放，轻点城市或走廊查看详情。站点密集时，可在城市详情里选择「放大本站附近」。拖动面板顶部的横条，或点右侧按钮，可切换地图与面板的大小。</li><li>每月自动存档。「存档」里有 5 个存档位，还可以把进度导出成文件、在别的设备上导入。</li></ul>
       <div class="row actions-end gap-8"><button class="btn" data-m="tut">重新播放新手引导</button><button class="btn primary" data-m="resume">回到游戏</button></div>`, true);
   }
   function soundModal(){ setSpeed(0); const c = window.Sfx ? Sfx.cfg : { sfx:false, music:false, sv:0, mv:0 };
