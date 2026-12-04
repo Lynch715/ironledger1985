@@ -251,7 +251,8 @@ const FRONTIER_EVENTS = [
   { y:1996, m:2, kind:'build', edges:[['凭祥','河内'],['河口','河内']], v:70, elec:0, name:'中越国际联运恢复' },
   { y:1999, m:7, kind:'build', edges:[['昆明','大理']], v:100, elec:0, name:'广大铁路' },
   { y:1999, m:12, kind:'build', edges:[['库尔勒','库车'],['库车','阿克苏'],['阿克苏','喀什']], v:100, elec:0, name:'南疆铁路库喀段' },
-  { y:2004, m:4, kind:'build', edges:[['首尔','釜山']], v:300, elec:1, name:'韩国京釜高速铁路' },
+  // 第一期由东亚事件发新闻并开通首尔—大邱高速段，这一项只更新大邱以南的接续线。
+  { y:2004, m:4, kind:'speed', edges:[['大邱','釜山']], v:160, elec:1, name:'韩国京釜高速铁路', silent:true, revised1204:true },
   { y:2005, m:12, kind:'build', edges:[['南京','扬州'],['扬州','南通']], v:120, elec:0, name:'宁启铁路' },
   { y:2006, m:10, kind:'build', edges:[['嘉峪关','敦煌']], v:100, elec:0, name:'敦煌铁路' },
   { y:2009, m:7, kind:'build', edges:[['大理','丽江']], v:120, elec:0, name:'大丽铁路' },
@@ -380,10 +381,10 @@ STATE_EVENTS.push(
   { y:1992, m:10, kind:'build', edges:[['枋寮','台东']], v:95, elec:0, name:'台铁南迴线', east:true },
   { y:1997, m:3, kind:'speed', lines:['山阳新干线'], v:300, east:true },
   { y:2003, m:7, kind:'elec', lines:['台铁宜兰线','台铁北迴线'], name:'宜兰线及北迴线电气化', east:true },
-  { y:2004, m:4, kind:'build', edges:eastSegments(KR_TRUNK.slice(0,3)), v:300, elec:1, name:'京釜高速铁路一期', east:true },
+  { y:2004, m:4, kind:'build', edges:eastSegments(KR_TRUNK.slice(0,3)), v:300, elec:1, name:'京釜高速铁路一期', east:true, revised1204:true },
   { y:2007, m:1, kind:'build', edges:eastSegments(TW_HSR), v:300, elec:1, name:'台湾高铁（板桥—左营）', east:true },
   { y:2007, m:3, kind:'build', edges:[['台北','板桥']], v:300, elec:1, name:'台湾高铁台北延伸段', east:true },
-  { y:2010, m:11, kind:'build', edges:[['大邱','釜山']], v:300, elec:1, name:'京釜高速铁路二期', east:true },
+  { y:2010, m:11, kind:'build', edges:[['大邱','釜山']], v:300, elec:1, name:'京釜高速铁路二期（首尔—釜山全线贯通）', east:true, revised1204:true },
   { y:2014, m:6, kind:'elec', lines:['台铁花东线'], name:'花东线电气化', east:true },
   { y:2015, m:3, kind:'speed', lines:['东海道新干线'], v:285, east:true },
   { y:2020, m:12, kind:'build', edges:[['福州','平潭']], v:200, elec:1, name:'福平铁路', east:true },
@@ -495,6 +496,10 @@ STATE_EVENTS.push(
 // 历史事件序号已写入存档，新增事件须追加。
 const SEIKAN_SPEED_EVENT = STATE_EVENTS.length;
 STATE_EVENTS.push({ y:2019, m:3, kind:'speed', lines:[SEIKAN_LINE], name:'青函隧道提速', v:160, east:true });
+STATE_EVENTS.push(
+  { y:1988, m:12, kind:'news', name:'大秦铁路一期开通（大同—大石庄）', text:'大秦铁路一期投入运营。', revised1204:true },
+  { y:2013, m:12, kind:'build', edges:[['天津','秦皇岛']], v:350, elec:1, name:'津秦客运专线', revised1204:true },
+);
 
 const EAST_SERVICES = [
   { id:'krPort', story:'EA1', name:'港口煤运', model:'KR8500', use:'freight', cargo:'coal', stops:['顺川','平壤','南浦'], note:'把顺川的煤运到南浦港。联络线建设期间也可经营。' },

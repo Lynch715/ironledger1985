@@ -312,7 +312,7 @@ const Game = (() => {
     failedSettlement = null;
     registerDesigns(null);
     S = {
-      v: 2, mapVer: 4, company: company || '华夏铁道实业', day: 0, cash: 1.5e8, debt: 0,
+      v: 2, saveVer: SAVE_VER, mapVer: 4, company: company || '华夏铁道实业', day: 0, cash: 1.5e8, debt: 0,
       mods: { fare:1, tariff:0.6, importQuota:2, westSubsidy:0, buildSubsidy:0, hsrSubsidy:0, credit:1, paxDemand:1, freightDemand:1, stateFee:1, rivalAggro:1 },
       unlock: { P1:true }, policies: [], stateEvents: [], tracks: [], routes: [], trains: [], eastFirst:{},
       rivals: RIVALS.map(r => ({ id:r.id, cash: 8e7, active: r.from <= 1985, built: 0, value: 0 })),
@@ -362,17 +362,22 @@ const Game = (() => {
     });
     S.rivals.forEach(r => { const def = RIVALS.find(x => x.id===r.id); if (!r.acquired && def.from <= t.y && def.id !== 'R3') r.active = true; });
   }
-  function applyStateEvents(first = 0, silent = false){
+  function eventEdges(ev){
+    return ev.edges.flatMap(([a, b]) => {
+      const stops = chainOf(a, b);
+      return stops.slice(1).map((to, i) => edgeByPair[cityIdx[stops[i]] + '-' + cityIdx[to]]);
+    }).filter(e => e && !e.legacyEast);
+  }
+  function applyStateEvents(first = 0, silent = false, last = STATE_EVENTS.length){
     const t = ym(S.day);
     STATE_EVENTS.forEach((ev, k) => {
-      if (k < first || S.stateEvents.includes(k)) return;
+      if (k < first || k >= last || S.stateEvents.includes(k)) return;
       if (!(t.y > ev.y || (t.y === ev.y && t.m >= ev.m))) return;
       S.stateEvents.push(k);
+      const notify = !silent && !ev.silent;
       if (ev.kind === 'build') {
         let built = 0, pre = 0;
-        const segs = []; ev.edges.forEach(([a,b]) => { const ch = chainOf(a, b); for (let k = 0; k < ch.length-1; k++) segs.push([ch[k], ch[k+1]]); });
-        segs.forEach(([a,b]) => {
-          const e = edgeByPair[cityIdx[a]+'-'+cityIdx[b]]; if (!e || e.legacyEast) return;
+        eventEdges(ev).forEach(e => {
           if (e.i >= REGIONAL_EDGE_BASE) seedEastStations(e);
           const playerTrack = ownTrackFor(e.i, ev.v);
           const playerBetter = playerTrack && (playerTrack.upg ? playerTrack.upg.v : playerTrack.v) >= ev.v;
@@ -382,14 +387,24 @@ const Game = (() => {
           S.tracks.push({ id:S.nid++, e:e.i, owner:'S', v:ev.v, elec:!!ev.elec, status:'ok', line:ev.name, cost:0, built:S.day });
           built++;
         });
-        if (!silent && built) log((ev.east ? '铁路 · ' : '国铁 · ') + ev.name + ' 开通', `新线投入运营（最高 ${ev.v} km/h${ev.elec?'，电气化':''}）。` + (pre?`其中 ${pre} 段因贵公司已抢先建成而未重复修建。`:''), 'state');
-        else if (!silent && pre) log((ev.east ? '铁路 · ' : '国铁 · ') + ev.name + ' 取消', '贵公司已抢先建成该通道，铁路业主取消修建计划，转而租用贵公司线路。', 'good');
+        if (notify && built) log((ev.east ? '铁路 · ' : '国铁 · ') + ev.name + ' 开通', `新线投入运营（最高 ${ev.v} km/h${ev.elec?'，电气化':''}）。` + (pre?`其中 ${pre} 段因贵公司已抢先建成而未重复修建。`:''), 'state');
+        else if (notify && pre) log((ev.east ? '铁路 · ' : '国铁 · ') + ev.name + ' 取消', '贵公司已抢先建成该通道，铁路业主取消修建计划，转而租用贵公司线路。', 'good');
       } else if (ev.kind === 'speed') {
-        S.tracks.forEach(tr => { if (tr.owner==='S' && ev.lines.some(l => (tr.line||'').startsWith(l)) && tr.v < ev.v && (ev.east || tr.v <= 200)) tr.v = ev.v; });
-        if (!silent) log((ev.east ? '铁路 · ' : '国铁 · ') + (ev.name || ev.lines.join('、')), `${ev.lines.join('、')} 最高速度提升至 ${ev.v} km/h。`, 'state');
+        const segments = ev.edges ? new Set(eventEdges(ev).map(e => e.i)) : null;
+        S.tracks.forEach(tr => {
+          if (tr.owner !== 'S' || !(segments ? segments.has(tr.e) : ev.lines.some(l => (tr.line || '').startsWith(l)))) return;
+          if (tr.v < ev.v && (ev.east || tr.v <= 200)) tr.v = ev.v;
+          if (ev.elec && !isHighSpeed(tr.v)) tr.elec = true;
+        });
+        if (notify){
+          const label = ev.lines ? ev.lines.join('、') : ev.edges.map(pair => pair.join('—')).join('、');
+          log((ev.east ? '铁路 · ' : '国铁 · ') + (ev.name || label), `${label} 最高速度提升至 ${ev.v} km/h${ev.elec ? '，并完成电气化' : ''}。`, 'state');
+        }
       } else if (ev.kind === 'elec') {
         S.tracks.forEach(tr => { if (tr.owner==='S' && ev.lines.some(l => (tr.line||'').startsWith(l))) tr.elec = true; });
-        if (!silent) log((ev.east ? '铁路 · ' : '国铁 · ') + ev.name, `${ev.lines.join('、')} 完成电气化改造，电力机车与动车组可以通行。`, 'state');
+        if (notify) log((ev.east ? '铁路 · ' : '国铁 · ') + ev.name, `${ev.lines.join('、')} 完成电气化改造，电力机车与动车组可以通行。`, 'state');
+      } else if (ev.kind === 'news' && notify){
+        log('国铁 · ' + ev.name, ev.text, 'state');
       }
     });
   }
@@ -1242,7 +1257,7 @@ const Game = (() => {
   function declineUsed(id){ S.usedOffers = (S.usedOffers || []).filter(x => x.id !== id); }
   function newYearModels(y){ const nw = TRAINS.filter(m => m.year === y && !m.month && !m.research && !m.own && trainPermit(m)).map(m => m.id);
     const ownIds = new Set(S.trains.map(t => t.model)); const ended = TRAINS.filter(m => m.end === y - 1 && ownIds.has(m.id) && !isRetained(m)).map(m => m.id);
-    const obs = TRAINS.filter(m => m.end + 8 === y - 1 && ownIds.has(m.id)).map(m => m.id);
+    const obs = TRAINS.filter(m => fleetEraEnd(m) + 8 === y - 1 && ownIds.has(m.id)).map(m => m.id);
     if (nw.length) log('新车上市', `${y} 年新车型上市：${nw.map(id => trainById[id].name).join('、')}。可在「购车」页查看。`, 'info');
     if (nw.length || ended.length || obs.length) pendingPopups.push({ type:'newModels', y, nw, ended, obs }); }
   // —— 换代保证：同级别接班车型 ——
@@ -1254,10 +1269,12 @@ const Game = (() => {
   function endingSoon(m, y){ y = y || ym(S.day).y; return !isRetained(m) && m.end < FAR_END && y >= m.year && y <= m.end && m.end - y <= 2; }
   function succScore(m){ return m.use === 'freight' ? m.cap * 10 + m.vmax : m.vmax * 10 + m.cap / 100; }
   // 推荐替代车型：同级别、比它晚停产；优先当前在售、国产（或已国产化）、性能最好的
-  function successorOf(m, y){ y = y || ym(S.day).y; const c = succClass(m);
-    const c1 = TRAINS.filter(x => x !== m && trainPermit(x) && railGauge(x) === railGauge(m) && buyable(x) && (!isPlateauReady(m) || (isPlateauReady(x) && supportsUse(x, m.use))) && succClass(x) === c && x.end > m.end && x.year <= Math.max(y, m.end) + 1);
+  function successorOf(m, y, usedMarket = false){ y = y || ym(S.day).y; const c = succClass(m);
+    if (!usedMarket && m.successor) return trainById[m.successor] || null;
+    const endOf = usedMarket ? fleetEraEnd : model => model.end;
+    const c1 = TRAINS.filter(x => x !== m && (!usedMarket || x.usedMarket !== false) && trainPermit(x) && railGauge(x) === railGauge(m) && buyable(x) && (!isPlateauReady(m) || (isPlateauReady(x) && supportsUse(x, m.use))) && succClass(x) === c && endOf(x) > endOf(m) && x.year <= Math.max(y, endOf(m)) + 1);
     if (!c1.length) return null;
-    const now = c1.filter(x => x.year <= y && y <= x.end); const pool = now.length ? now : c1;
+    const now = c1.filter(x => x.year <= y && y <= endOf(x)); const pool = now.length ? now : c1;
     pool.sort((a, b) => ((isImp(a) ? 1 : 0) - (isImp(b) ? 1 : 0)) || (succScore(b) - succScore(a)) || (a.year - b.year));
     return pool[0]; }
   function nextTrainNames(model, count){
@@ -1273,7 +1290,7 @@ const Game = (() => {
 
   // —— 二手车市场：从国铁和同业购买旧车（停产车型也能买到） ——
   const USED_MAX = 6;
-  function usedPool(y){ return TRAINS.filter(m => trainPermit(m) && !m.research && !m.design && y >= m.year + 3 && y <= m.end + 15); }
+  function usedPool(y){ return TRAINS.filter(m => m.usedMarket !== false && trainPermit(m) && !m.research && !m.design && y >= m.year + 3 && y <= fleetEraEnd(m) + 15); }
   function priceAt(p, year, y){ return p * 1e4 * (cpi(y) / cpi(Math.max(1985, year))); }
   function consistAt(m, yy){ if (isUnit(m)) return [];
     const kind = m.use; const ok = c => c.kind === kind && railGauge(c) === railGauge(m) && !c.plateau && yy >= c.year && yy <= c.end && !c.imported;
@@ -1286,15 +1303,21 @@ const Game = (() => {
     const pool = usedPool(y); if (!pool.length) return;
     let add = S.usedMarket.length < 2 ? 2 : (Math.random() < 0.5 ? 1 : 0);
     while (add-- > 0 && S.usedMarket.length < USED_MAX){
-      const w = pool.map(m => { const e = modelEra(m, y); return (e === 'ended' ? 2.4 : e === 'obsolete' ? 1.4 : 1) * (successorOf(m, y) && available(successorOf(m, y)) ? 1 : 1.6); });
+      // 二手车投放按原服役周期加权，生产年份校正不改变同种子的其他车型抽选。
+      const w = pool.map(m => {
+        const e = modelEra(m, y, fleetEraEnd(m)), next = successorOf(m, y, true);
+        const replacementInService = next && withinOrderDates(next, fleetEraEnd(next));
+        return (e === 'ended' ? 2.4 : e === 'obsolete' ? 1.4 : 1) * (replacementInService ? 1 : 1.6);
+      });
       let r = Math.random() * w.reduce((a, b) => a + b, 0), k = 0; while (k < pool.length - 1 && (r -= w[k]) > 0) k++;
       const m = pool[k]; if (S.usedMarket.some(o => o.model === m.id)) continue;
-      const maxAge = Math.max(3, Math.min(28, y - m.year)); const age = 3 + Math.floor(Math.random() * (maxAge - 2));
+      const minAge = m.usedOnly ? Math.max(3, y - m.end) : 3;
+      const maxAge = Math.max(minAge, Math.min(28, y - m.year)); const age = minAge + Math.floor(Math.random() * (maxAge - minAge + 1));
       const so = Math.round(Math.random() * Math.min(age, 5) * 10) / 10;
       const sellers = ['S'].concat(S.rivals.filter(x => x.active && !x.acquired).map(x => x.id)); const seller = sellers[Math.floor(Math.random() * sellers.length)];
       const cars = consistAt(m, Math.min(y, m.end));
       const newP = priceAt(m.price, m.year, y) + cars.reduce((a, x) => { const c = carById[x.id]; return a + priceAt(c.price, c.year, y) * x.n; }, 0);
-      const k2 = { new:0.95, active:0.9, ended:0.8, obsolete:0.65 }[modelEra(m, y)];
+      const k2 = { new:0.95, active:0.9, ended:0.8, obsolete:0.65 }[modelEra(m, y, fleetEraEnd(m))];
       const price = Math.max(1e4, Math.round(newP * Math.pow(0.93, age) * k2 * (1 - 0.03 * so) * (0.85 + Math.random() * 0.25) / 1e4) * 1e4);
       S.usedMarket.push({ id:S.nid++, model:m.id, age, so, seller, cars, price, newP, expire:S.day + 90 });
     } }
@@ -1495,9 +1518,12 @@ const Game = (() => {
     return { total:loco + consist, loco, base, tariff, consist, dc };
   }
   function available(model){
+    return !!model && !model.usedOnly && withinOrderDates(model, model.end);
+  }
+  function withinOrderDates(model, end){
     const t = ym(S.day);
-    return !!model && trainPermit(model) && buyable(model) && (t.y > model.year || (t.y === model.year && t.m >= (model.month || 1)))
-      && (t.y <= model.end || isRetained(model));
+    return trainPermit(model) && buyable(model) && (t.y > model.year || (t.y === model.year && t.m >= (model.month || 1)))
+      && (t.y <= end || isRetained(model));
   }
   const MAX_ORDER = 500;
   function quoteTrainOrder(id, { routeId = null, count = 1, service, cars } = {}){
@@ -1568,11 +1594,13 @@ const Game = (() => {
     return q;
   }
   // —— 车型换代 ——
-  function modelEra(m, y){ y = y || ym(S.day).y; if (y > m.end + 8) return 'obsolete'; if (y > m.end) return 'ended'; if (y - m.year <= 1) return 'new'; return 'active'; }
+  // 制造年份用于购车和图鉴，既有车队沿用修订前的折旧、票价和保养时点。
+  const fleetEraEnd = m => m.serviceEnd ?? m.end;
+  function modelEra(m, y = ym(S.day).y, end = m.end){ if (y > end + 8) return 'obsolete'; if (y > end) return 'ended'; if (y - m.year <= 1) return 'new'; return 'active'; }
   const ERA = { new:{ name:'新型', fare:1, maint:1, sell:0.85 }, active:{ name:'在产', fare:1, maint:1, sell:0.8 }, ended:{ name:'已停产', fare:0.95, maint:1.15, sell:0.7 }, obsolete:{ name:'淘汰车型', fare:0.88, maint:1.35, sell:0.5 } };
   function routeKm(r){ let d = 0; for (let k = 0; k < r.stops.length - 1; k++){ const e = edgeByPair[r.stops[k] + '-' + r.stops[k+1]]; if (e) d += e.dist; } return d; }
   function isBranch(r){ if (!r || r.stops.length < 2) return false; return isTown(r.stops[0]) || isTown(r.stops[r.stops.length-1]) || routeKm(r) <= 200; }
-  function eraOf(t){ return modelEra(trainById[t.model]); }
+  function eraOf(t){ const model = trainById[t.model]; return modelEra(model, ym(S.day).y, fleetEraEnd(model)); }
   function trainOnBranch(t){ const r = t.route && S.routes.find(x => x.id === t.route); return isBranch(r); }
   // 过时车在干线上票价打折、维修更贵；调到支线则不受影响，维修还更省
   function eraFare(t){ if (trainOnBranch(t)) return 1; return ERA[eraOf(t)].fare; }
@@ -1940,10 +1968,10 @@ const Game = (() => {
   function setRD(lv){ rdState().lv = clamp(lv|0, 0, 3); }
   function localized(m){ return !!(S && S.rd && S.rd.done['loc_' + m.id]); }
   function isImp(m){ return !!m.imported && !localized(m); }
-  function isRetained(m){ return !!S?.rd?.done?.['retain_' + m.id]; }
+  function isRetained(m){ return !m.usedOnly && !!S?.rd?.done?.['retain_' + m.id]; }
   function retentionProjects(){
     const y = ym(S.day).y;
-    return TRAINS.filter(m => buyable(m) && m.year <= y && m.end < FAR_END)
+    return TRAINS.filter(m => !m.usedOnly && buyable(m) && m.year <= y && m.end < FAR_END)
       .sort((a, b) => b.end - a.end || a.year - b.year)
       .map(m => ({ key:'retain_' + m.id, kind:'retain', name:`保留 ${m.name}`, pts:Math.max(60, Math.round(m.price / 20)), m }));
   }
@@ -2510,7 +2538,7 @@ const Game = (() => {
   // ---------- 存档 ----------
   // —— 存档：自动存档 + 5 个手动存档位（manual 即 1 号位，兼容旧存档）——
   const SLOTS = ['manual', 's2', 's3', 's4', 's5'];
-  const SAVE_VER = 12;
+  const SAVE_VER = 13;
   function saveMeta(){ const t = ym(S.day); return { company:S.company, date:`${t.y}年${t.m}月`, worth:netWorth(), lit:Object.keys(S.lit || {}).length, scn:S.scn ? (SCENARIOS.find(x => x.id === S.scn.id) || {}).title || null : null, at:Date.now() }; }
   function metas(){ try { return JSON.parse(localStorage.getItem('tdcq2_meta') || '{}'); } catch(e) { return {}; } }
   function save(slot){
@@ -2597,8 +2625,15 @@ const Game = (() => {
     st.history.forEach((h, i) => { if (!h || !fin(h.y) || !fin(h.m) || !fin(h.net)) add(`月报第 ${i+1} 条无效`); });
     return err;
   }
-  function migrate(st){
+  function migrate(st, ver){
     Object.entries(STATE_DEF).forEach(([k, d]) => { if (st[k] === undefined || st[k] === null) { if (k === 'imports') st.imports = { y:dateOf(st.day).getFullYear(), n:0 }; else st[k] = d(); } });
+    if ((ver ?? st.saveVer ?? 0) < 13){
+      const { y, m } = ym(st.day);
+      STATE_EVENTS.forEach((ev, k) => {
+        if (ev.revised1204 && mk(ev.y, ev.m) <= mk(y, m) && !st.stateEvents.includes(k)) st.stateEvents.push(k);
+      });
+    }
+    st.saveVer = SAVE_VER;
     // 旧档本月尚未结算的货量沿用旧版站对分账，在本月后切换到逐合同记账。
     if (st.month.contractLoads == null){
       st.month.contractLoads = {};
@@ -2629,7 +2664,7 @@ const Game = (() => {
     POLICIES.forEach(p => { if (!/^X/.test(p.id) || S.policies.includes(p.id) || !passed(p)) return; S.policies.push(p.id); p.apply(S); S.unlock[p.id] = true; pols.push(p.title); });
     // 旧国铁提速、电气化事件对新走廊同样生效（如陇海线东延连云港段）
     STATE_EVENTS.forEach((ev, k) => { if (k >= STATE_EVENTS_BASE || !S.stateEvents.includes(k)) return;
-      if (ev.kind === 'speed') S.tracks.forEach(tr => { if (tr.owner === 'S' && newE(edges[tr.e]) && ev.lines.some(l => (tr.line||'').startsWith(l)) && tr.v < ev.v && tr.v <= 200) tr.v = ev.v; });
+      if (ev.kind === 'speed' && ev.lines) S.tracks.forEach(tr => { if (tr.owner === 'S' && newE(edges[tr.e]) && ev.lines.some(l => (tr.line||'').startsWith(l)) && tr.v < ev.v && tr.v <= 200) tr.v = ev.v; });
       if (ev.kind === 'elec') S.tracks.forEach(tr => { if (tr.owner === 'S' && newE(edges[tr.e]) && ev.lines.some(l => (tr.line||'').startsWith(l))) tr.elec = true; }); });
     const lines = [];
     STATE_EVENTS.forEach((ev, k) => { if (k < STATE_EVENTS_BASE || k >= EAST_EVENT_BASE || S.stateEvents.includes(k) || !passed(ev)) return; S.stateEvents.push(k);
@@ -2665,7 +2700,7 @@ const Game = (() => {
         if (track.owner === 'S' && track.line === SEIKAN_LINE && track.v === speed.v) track.v = 140;
       }
     } else if (!S.stateEvents.includes(SEIKAN_SPEED_EVENT)) {
-      applyStateEvents(SEIKAN_SPEED_EVENT, true);
+      applyStateEvents(SEIKAN_SPEED_EVENT, true, SEIKAN_SPEED_EVENT + 1);
     }
     for (const news of S.news){
       if (news?.date === '2016.03' && news.title === `铁路 · ${SEIKAN_LINE} 开通` && typeof news.text === 'string'){
@@ -2709,7 +2744,7 @@ const Game = (() => {
     const errs = validateState(st, ver); if (errs.length) { registerDesigns(S); return { ok:false, msg:errs.join('；') }; }
     flushAutoSave();
     const old = S;
-    try { S = migrate(st); fixUp(); if (!fin(netWorth())) throw new Error('净资产计算异常'); }
+    try { S = migrate(st, ver); fixUp(); if (!fin(netWorth())) throw new Error('净资产计算异常'); }
     catch(e) { S = old; registerDesigns(S); if (S) { try { recompute(); } catch(_) {} } return { ok:false, msg:'存档内容损坏：' + (e && e.message || e) }; }
     failedSettlement = null;
     return { ok:true };
